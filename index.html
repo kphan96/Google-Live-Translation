@@ -436,7 +436,7 @@
   <div class="settings-panel" id="settingsPanel" hidden>
     <div class="settings-section">
       <h3>Translation</h3>
-      <p class="usage-note" id="translateHelp">No API key is needed. The language model downloads when the page opens, then each spoken sentence is translated on this device.</p>
+      <p class="usage-note" id="translateHelp">No API key is needed. English to Vietnamese uses a stronger translator that downloads once, then each spoken sentence is translated on this device.</p>
       <p class="usage-note">Characters translated this month: <span id="usageCount">0</span></p>
       <label for="apiKeyInput">Optional Google Cloud API key</label>
       <input type="password" id="apiKeyInput" placeholder="Only needed for Google speech or Google voices">
@@ -1564,9 +1564,48 @@ function splitTranslationSentences(text){
   if(!parts || parts.length < 2) return [value];
   return parts.map(part=>part.trim()).filter(Boolean);
 }
+const ENVIT5_MODEL = 'huuquyet/envit5-translation';
+function usesEnviT5(source, target){
+  return source === 'en' && target === 'vi';
+}
 function translationModelsFor(source, target){
+  if(usesEnviT5(source, target)) return [ENVIT5_MODEL];
   const direct = OPUS_MODELS[source + '-' + target];
   return direct ? [direct] : [];
+}
+function collapseRunawayRepeats(text){
+  return String(text || '').replace(/([\p{L}\p{N}]+)(?:[\s,.;:!?…]+\1\b){2,}/giu, '$1');
+}
+function looksLikeRepeatedHallucination(text){
+  const words = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  if(words.length < 8) return false;
+  const counts = new Map();
+  for(const word of words) counts.set(word, (counts.get(word) || 0) + 1);
+  let top = 0;
+  for(const count of counts.values()) if(count > top) top = count;
+  return top / words.length >= 0.55;
+}
+function polishSpokenText(text){
+  let value = collapseRunawayRepeats(String(text || '').replace(/[♪♫]/g, ' ').replace(/\s+/g, ' ').trim());
+  if(!value || looksLikeRepeatedHallucination(value)) return '';
+  return value.charAt(0).toLocaleUpperCase() + value.slice(1);
+}
+function polishTranslation(text){
+  let value = collapseRunawayRepeats(String(text || '').replace(/^(?:en|vi)\s*:\s*/i, '').replace(/[♪♫]/g, ' ').replace(/\s+/g, ' ').trim());
+  if(!value) return '';
+  return value.charAt(0).toLocaleUpperCase() + value.slice(1);
+}
+function audioLooksSilent(samples){
+  if(!samples || !samples.length) return true;
+  let sum = 0;
+  let peak = 0;
+  for(let i = 0; i < samples.length; i++){
+    const v = Math.abs(samples[i]);
+    if(v > peak) peak = v;
+    sum += samples[i] * samples[i];
+  }
+  const rms = Math.sqrt(sum / samples.length);
+  return rms < 0.008 && peak < 0.03;
 }
 let translationDownloads = 0;
 function setModelStatus(text){
@@ -1577,14 +1616,18 @@ async function getTranslationPipe(modelId){
   if(translationPipes[modelId]) return translationPipes[modelId];
   const mod = await loadTransformers();
   translationDownloads++;
-  setModelStatus('Downloading translation model…');
-  translationPipes[modelId] = mod.pipeline('translation', modelId, {
+  const downloadLabel = modelId === ENVIT5_MODEL ? 'Downloading Vietnamese translator…' : 'Downloading translation model…';
+  setModelStatus(downloadLabel);
+  const pipelineOptions = {
     progress_callback(info){
       if(info && info.status === 'progress' && Number.isFinite(info.progress)){
-        setModelStatus('Downloading translation model… ' + Math.round(info.progress) + '%');
+        setModelStatus(downloadLabel.replace('…', '… ') + Math.round(info.progress) + '%');
       }
     }
-  }).catch(err=>{
+  };
+  // Full-precision EnViT5 is too large for the browser. The quantized model is the one that loads.
+  if(modelId === ENVIT5_MODEL) pipelineOptions.dtype = 'q8';
+  translationPipes[modelId] = mod.pipeline('translation', modelId, pipelineOptions).catch(err=>{
     delete translationPipes[modelId];
     throw err;
   }).finally(()=>{
@@ -1611,6 +1654,25 @@ async function runOpus(modelId, text){
   const translated = output && output[0] && output[0].translation_text ? String(output[0].translation_text).trim() : '';
   if(!usableTranslation(translated)) throw new Error('Local translation model returned no usable text');
   return translated;
+}
+async function translateWithEnviT5(text, source, target){
+  const pipe = await getTranslationPipe(ENVIT5_MODEL);
+  const output = await pipe((source === 'vi' ? 'vi: ' : 'en: ') + text, { max_new_tokens: 256 });
+  const translated = polishTranslation(output && output[0] && output[0].translation_text ? output[0].translation_text : '');
+  if(!usableTranslation(translated) || looksLikeBrokenTranslation(translated, target)){
+    throw new Error('Vietnamese translator returned no usable text');
+  }
+  return translated;
+}
+function looksLikeBrokenTranslation(text, target){
+  const value = String(text || '');
+  const latinWords = value.split(/\s+/).filter(word => /^[A-Za-z]{5,}$/.test(word));
+  if(target === 'vi'){
+    const vietMarks = (value.match(/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/gi) || []).length;
+    if(latinWords.length >= 2 && vietMarks < 2) return true;
+  }
+  if(target === 'en' && latinWords.length === 0 && /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(value)) return true;
+  return false;
 }
 async function translateWithLocalModels(text, source, target){
   if(source === target) return text;
@@ -1736,6 +1798,12 @@ async function translateFreeText(text){
   const source = sourceSel.value;
   const target = targetSel.value;
   const errors = [];
+  if(usesEnviT5(source, target)){
+    try{
+      const translated = await translateWithEnviT5(text, source, target);
+      if(usableTranslation(translated)) return translated;
+    }catch(err){ errors.push(err && err.message ? err.message : 'Vietnamese translator failed'); }
+  }
   if(canUseOnDeviceTranslator(source, target)){
     try{
       const translated = await translateWithOnDevice(text, source, target);
@@ -1747,7 +1815,7 @@ async function translateFreeText(text){
   }
   try{
     const translated = await translateWithLocalModels(text, source, target);
-    if(usableTranslation(translated)) return translated;
+    if(usableTranslation(translated)) return polishTranslation(translated);
     errors.push('Local translation model returned no usable text');
   }catch(err){ errors.push(err && err.message ? err.message : 'Local translation model failed'); }
   try{
@@ -2002,7 +2070,7 @@ function releaseSilenceMonitor(){
 }
 
 function queueSpeechForTranslate(text){
-  const piece = text.trim();
+  const piece = polishSpokenText(text);
   if(!piece) return;
   markVoiceActivity();
   pendingSpeech = mergeSttText(pendingSpeech, piece);
@@ -2015,7 +2083,7 @@ function queueSpeechForTranslate(text){
 function flushPendingSpeech(){
   clearTimeout(speechFlushCheckTimer);
   speechFlushCheckTimer = null;
-  const text = pendingSpeech.trim();
+  const text = polishSpokenText(pendingSpeech);
   pendingSpeech = '';
   pendingSpeechStarted = 0;
   if(text){
@@ -2212,9 +2280,11 @@ async function blobToMono16k(blob){
 async function recognizeLocalAudio(blob){
   const transcriber = await loadWhisper();
   const audio = await blobToMono16k(blob);
+  if(audioLooksSilent(audio)) return '';
   const language = WHISPER_LANG[sourceSel.value];
-  const output = await transcriber(audio, language ? { language, task:'transcribe' } : { task:'transcribe' });
-  const text = output && output.text ? String(output.text).trim() : '';
+  const options = language ? { language, task:'transcribe', no_repeat_ngram_size:3 } : { task:'transcribe', no_repeat_ngram_size:3 };
+  const output = await transcriber(audio, options);
+  const text = polishSpokenText(output && output.text ? String(output.text).trim() : '');
   if(/^[\[\(].*[\]\)]$/.test(text)) return '';
   return text;
 }

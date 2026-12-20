@@ -4,8 +4,8 @@ Live speech translation that runs in Chrome or Edge. No Google Cloud API key is 
 
 ## What it uses
 
-- **Speech input:** the browser’s speech recognition for the microphone. On iPhone and iPad, Vietnamese and other non-English speech use a model downloaded to the device, because browser recognition often returns nothing.
-- **Tab / YouTube audio:** on-device Whisper speech recognition, downloaded once in the browser.
+- **Speech input:** the browser’s speech recognition for the microphone. Vietnamese uses PhoWhisper, a speech model trained for Vietnamese. On iPhone and iPad that is PhoWhisper-tiny. Other computers use PhoWhisper-base. Other non-English languages use Whisper. Speak a sentence, then pause. Vietnamese sentences are punctuated on the device before they are translated.
+- **Tab / YouTube audio:** on-device speech recognition, downloaded once in the browser.
 - **Translation:** English to Vietnamese uses the EnViT5 translator downloaded into the browser. Other directions use a smaller free model. MyMemory is only a backup.
 - **Spoken playback:** the voices already installed on the phone or PC.
 
@@ -18,7 +18,9 @@ A Google Cloud API key is optional. Add one in Settings only if you want Google 
 3. Open [http://localhost:5173](http://localhost:5173) in Chrome or Edge.
 4. Allow the microphone, tap the mic button, and speak.
 
-The Vietnamese translator downloads when the page opens. The first download is large, so use Wi-Fi if you can. The first non-English iPhone session, and the first tab/YouTube session, also download a speech model. Later runs reuse the cached models.
+The Vietnamese translator downloads when the page opens. The first download is large, so use Wi-Fi if you can. The first Vietnamese session downloads PhoWhisper and a small Vietnamese punctuation model. Other non-English iPhone sessions, and the first tab/YouTube session, download Whisper. Later runs reuse the cached models.
+
+Vietnamese punctuation uses [CunCAPU](https://github.com/cun-research/CunCAPU) (weights CC-BY-SA-4.0). Vietnamese speech uses PhoWhisper from VinAI.
 
 ## Windows voices
 

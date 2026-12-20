@@ -690,7 +690,7 @@ function applyPlatformUi(){
     if(mobile){
       platformNote.hidden = false;
       if(isAppleMobile()){
-        platformNote.textContent = 'iPhone/iPad: English can use the browser microphone. Vietnamese and other languages use a speech model downloaded to this device, because the browser often hears nothing. Tab/YouTube capture is unavailable.';
+        platformNote.textContent = 'iPhone/iPad: English can use the browser microphone. Vietnamese uses a Vietnamese speech model downloaded to this device. Speak, then pause so the sentence can be recognized. Tab/YouTube capture is unavailable.';
       } else if(isSamsungDevice()){
         platformNote.textContent = 'Samsung tablet/phone: playback uses Samsung TTS. Install languages in Settings → Speakers and audio → Text-to-speech.';
       } else if(isAndroid()){
@@ -2233,26 +2233,230 @@ const WHISPER_LANG = {
   zh:'chinese', ja:'japanese', ko:'korean', ar:'arabic', hi:'hindi', id:'indonesian',
   vi:'vietnamese', km:'khmer', lo:'lao', th:'thai'
 };
-let whisperPipePromise = null;
+const speechPipes = {};
+
+function speechModelForCurrentLanguage(){
+  if(sourceSel.value === 'vi'){
+    const tiny = { id:'huuquyet/PhoWhisper-tiny', dtype:'q8', label:'Downloading Vietnamese speech model…' };
+    // iPhone memory is too small for the full PhoWhisper-base weights. The quantized
+    // base model mistranscribed Vietnamese, while PhoWhisper-tiny matched these sentences.
+    if(isAppleMobile()) return tiny;
+    return { id:'huuquyet/PhoWhisper-base', dtype:'fp32', label:'Downloading Vietnamese speech model…', fallback: tiny };
+  }
+  return { id:'Xenova/whisper-tiny', dtype:null, label:'Downloading speech model…' };
+}
 
 function loadWhisper(){
-  if(whisperPipePromise) return whisperPipePromise;
-  whisperPipePromise = loadTransformers()
-    .then(mod=>{
-      statusEl.textContent = 'Downloading speech model…';
-      return mod.pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
-        progress_callback(info){
-          if(info && info.status === 'progress' && Number.isFinite(info.progress)){
-            statusEl.textContent = 'Downloading speech model… ' + Math.round(info.progress) + '%';
-          }
+  const model = speechModelForCurrentLanguage();
+  const cacheKey = model.id + ':' + (model.dtype || 'default');
+  if(speechPipes[cacheKey]) return speechPipes[cacheKey];
+  speechPipes[cacheKey] = loadTransformers()
+    .then(async mod=>{
+      statusEl.textContent = model.label;
+      const progress_callback = (info)=>{
+        if(info && info.status === 'progress' && Number.isFinite(info.progress)){
+          statusEl.textContent = model.label.replace('…', '… ') + Math.round(info.progress) + '%';
         }
-      });
+      };
+      const load = (choice)=> {
+        const options = { progress_callback };
+        if(choice.dtype) options.dtype = choice.dtype;
+        return mod.pipeline('automatic-speech-recognition', choice.id, options);
+      };
+      try{
+        return await load(model);
+      }catch(err){
+        if(!model.fallback) throw err;
+        statusEl.textContent = model.fallback.label;
+        return load(model.fallback);
+      }
     })
     .catch(err=>{
-      whisperPipePromise = null;
+      delete speechPipes[cacheKey];
       throw err;
     });
-  return whisperPipePromise;
+  return speechPipes[cacheKey];
+}
+
+const CAPU_MODEL_URL = 'https://cdn.jsdelivr.net/gh/cun-research/CunCAPU@main/models/cun-capu.onnx';
+const CAPU_VOCAB_URL = 'https://cdn.jsdelivr.net/gh/cun-research/CunCAPU@main/models/vocab.json';
+const CAPU_LEAD = new Set([...'([{\u201c\u2018\u201e\u201a\u2039\u300c\u300e\u300a\u3010\u301d"\'`\u00ab']);
+const CAPU_TRAIL = new Set([...'.,;:?!)]}%\u201d\u2019\u203a\u300d\u300f\u300b\u3011\u301e"\u00bb']);
+const CAPU_PUNCT = ['NONE', ',', '.', ':', '?', '!'];
+const CAPU_CASES = ['lower', 'capital', 'upper', 'capital_1', 'upper_-1'];
+const CAPU_IV = [
+  0x6a09e667f3bcc908n, 0xbb67ae8584caa73bn, 0x3c6ef372fe94f82bn, 0xa54ff53a5f1d36f1n,
+  0x510e527fade682d1n, 0x9b05688c2b3e6c1fn, 0x1f83d9abfb41bd6bn, 0x5be0cd19137e2179n
+];
+const CAPU_SIGMA = [
+  [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15],
+  [14,10,4,8,9,15,13,6,1,12,0,2,11,7,5,3],
+  [11,8,12,0,5,2,15,13,10,14,3,6,7,1,9,4],
+  [7,9,3,1,13,12,11,14,2,6,5,10,4,0,15,8],
+  [9,0,5,7,2,4,10,15,14,1,11,12,6,8,3,13],
+  [2,12,6,10,0,11,8,3,4,13,7,5,15,14,1,9],
+  [12,5,1,15,14,13,4,10,0,7,6,3,9,2,8,11],
+  [13,11,7,14,12,1,3,9,5,0,15,4,8,6,2,10],
+  [6,15,14,9,11,3,0,8,12,2,13,7,1,4,10,5],
+  [10,2,8,4,7,6,1,5,15,11,9,14,3,12,13,0]
+];
+let vietnamesePunctuationPromise = null;
+
+function capuBlake2b(data, outLen){
+  const M64 = (1n << 64n) - 1n;
+  const rotr = (x, n)=> ((x >> BigInt(n)) | (x << BigInt(64 - n))) & M64;
+  const load64 = (buf, off)=>{
+    let v = 0n;
+    for(let i = 7; i >= 0; i--) v = (v << 8n) | BigInt(buf[off + i]);
+    return v;
+  };
+  const h = CAPU_IV.slice();
+  h[0] ^= 0x01010000n ^ BigInt(outLen);
+  let t = 0n;
+  let offset = 0;
+  const blocks = [];
+  while(data.length - offset > 128){ blocks.push([offset, 128, false]); offset += 128; }
+  blocks.push([offset, data.length - offset, true]);
+  const G = (v, a, b, c, d, x, y)=>{
+    v[a] = (v[a] + v[b] + x) & M64; v[d] = rotr(v[d] ^ v[a], 32);
+    v[c] = (v[c] + v[d]) & M64; v[b] = rotr(v[b] ^ v[c], 24);
+    v[a] = (v[a] + v[b] + y) & M64; v[d] = rotr(v[d] ^ v[a], 16);
+    v[c] = (v[c] + v[d]) & M64; v[b] = rotr(v[b] ^ v[c], 63);
+  };
+  for(const [off, len, last] of blocks){
+    t += BigInt(len);
+    const block = new Uint8Array(128);
+    block.set(data.subarray(off, off + len));
+    const m = Array.from({ length:16 }, (_, i)=> load64(block, i * 8));
+    const v = [...h, CAPU_IV[0], CAPU_IV[1], CAPU_IV[2], CAPU_IV[3], CAPU_IV[4] ^ (t & M64), CAPU_IV[5] ^ (t >> 64n), CAPU_IV[6] ^ (last ? M64 : 0n), CAPU_IV[7]];
+    for(let r = 0; r < 12; r++){
+      const s = CAPU_SIGMA[r % 10];
+      G(v,0,4,8,12,m[s[0]],m[s[1]]); G(v,1,5,9,13,m[s[2]],m[s[3]]);
+      G(v,2,6,10,14,m[s[4]],m[s[5]]); G(v,3,7,11,15,m[s[6]],m[s[7]]);
+      G(v,0,5,10,15,m[s[8]],m[s[9]]); G(v,1,6,11,12,m[s[10]],m[s[11]]);
+      G(v,2,7,8,13,m[s[12]],m[s[13]]); G(v,3,4,9,14,m[s[14]],m[s[15]]);
+    }
+    for(let i = 0; i < 8; i++) h[i] ^= v[i] ^ v[i + 8];
+  }
+  const out = new Uint8Array(outLen);
+  for(let i = 0; i < outLen; i++) out[i] = Number((h[i >> 3] >> BigInt(8 * (i % 8))) & 0xffn);
+  return out;
+}
+function capuHashBucket(lower, buckets){
+  const digest = capuBlake2b(new TextEncoder().encode(lower), 8);
+  let v = 0n;
+  for(let i = 7; i >= 0; i--) v = (v << 8n) | BigInt(digest[i]);
+  return Number(v % BigInt(buckets));
+}
+function capuSyllables(text){
+  const out = [];
+  for(const tok of String(text || '').normalize('NFC').split(/\s+/).filter(Boolean)){
+    let i = 0, j = tok.length;
+    while(i < j && CAPU_LEAD.has(tok[i])) i++;
+    while(j > i && CAPU_TRAIL.has(tok[j - 1])) j--;
+    if(j > i && /[\p{L}\p{N}]/u.test(tok.slice(i, j))) out.push(tok.slice(i, j));
+  }
+  return out;
+}
+function capuApplyCase(syl, label){
+  if(!syl) return syl;
+  const chars = [...syl];
+  if(label === 'capital') return chars[0].toUpperCase() + chars.slice(1).join('').toLowerCase();
+  if(label === 'upper') return syl.toUpperCase();
+  if(label === 'capital_1'){
+    const rest = chars.slice(1);
+    return chars[0] + rest[0].toUpperCase() + rest.slice(1).join('').toLowerCase();
+  }
+  if(label === 'upper_-1') return chars.slice(0, -1).join('').toUpperCase() + chars[chars.length - 1];
+  return syl.toLowerCase();
+}
+function capuSentenceCaps(text){
+  let out = text;
+  for(let i = 0; i < out.length; i++){
+    if(/[\p{L}]/u.test(out[i])){ out = out.slice(0, i) + out[i].toUpperCase() + out.slice(i + 1); break; }
+  }
+  return out.replace(/([.?!]\s+)(\S)/g, (_, mark, next)=> mark + next.toUpperCase());
+}
+function loadVietnamesePunctuation(){
+  if(vietnamesePunctuationPromise) return vietnamesePunctuationPromise;
+  vietnamesePunctuationPromise = (async ()=>{
+    const ortMod = await import('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.wasm.min.mjs');
+    const ort = ortMod.default || ortMod;
+    ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
+    ort.env.wasm.numThreads = 1;
+    const [vocab, model] = await Promise.all([
+      fetch(CAPU_VOCAB_URL).then(res=>{ if(!res.ok) throw new Error('Vietnamese punctuation vocab failed'); return res.json(); }),
+      fetch(CAPU_MODEL_URL).then(res=>{ if(!res.ok) throw new Error('Vietnamese punctuation model failed'); return res.arrayBuffer(); })
+    ]);
+    const session = await ort.InferenceSession.create(model);
+    return { ort, vocab, session };
+  })().catch(err=>{
+    vietnamesePunctuationPromise = null;
+    throw err;
+  });
+  return vietnamesePunctuationPromise;
+}
+async function restoreVietnameseSpeech(text){
+  const raw = String(text || '').trim();
+  if(!raw) return '';
+  const { ort, vocab, session } = await loadVietnamesePunctuation();
+  const sylls = capuSyllables(raw);
+  if(!sylls.length) return raw;
+  const maxChars = vocab.max_chars || 16;
+  const syllOffset = 1 + Object.keys(vocab.syll).length;
+  const punctIds = [];
+  const caseIds = [];
+  const windows = [];
+  if(sylls.length <= 512) windows.push([0, sylls.length, 0, sylls.length]);
+  else {
+    for(let start = 0; ; start += 256){
+      const end = Math.min(start + 512, sylls.length);
+      const keepFrom = start === 0 ? 0 : 128;
+      if(end === sylls.length){ windows.push([start, end, keepFrom, end - start]); break; }
+      windows.push([start, end, keepFrom, 384]);
+    }
+  }
+  for(const [start, end, keepFrom, keepTo] of windows){
+    const slice = sylls.slice(start, end);
+    const T = Math.max(slice.length, 1);
+    const syll = new BigInt64Array(T);
+    const chars = new BigInt64Array(T * maxChars);
+    const charMask = new Float32Array(T * maxChars);
+    const feats = new Float32Array(T * 4);
+    const mask = new Float32Array(T);
+    slice.forEach((syllable, t)=>{
+      const low = syllable.normalize('NFC').toLowerCase();
+      syll[t] = BigInt(vocab.syll[low] ?? syllOffset + capuHashBucket(low, vocab.hash_buckets));
+      const letters = [...low];
+      feats[t * 4] = /\d/.test(syllable) ? 1 : 0;
+      feats[t * 4 + 1] = letters.some(ch => !/[\p{L}\p{N}]/u.test(ch)) ? 1 : 0;
+      feats[t * 4 + 2] = syllable.length > 0 && syllable[0].toUpperCase() === syllable[0] && syllable[0].toLowerCase() !== syllable[0] && syllable.slice(1) === low.slice(1) ? 1 : 0;
+      feats[t * 4 + 3] = syllable.length > 1 && syllable === syllable.toUpperCase() && syllable !== low ? 1 : 0;
+      mask[t] = 1;
+      letters.slice(0, maxChars).forEach((ch, j)=>{
+        chars[t * maxChars + j] = BigInt(vocab.chars[ch] ?? 0);
+        charMask[t * maxChars + j] = 1;
+      });
+    });
+    const output = await session.run({
+      syll_ids: new ort.Tensor('int64', syll, [1, T]),
+      char_ids: new ort.Tensor('int64', chars, [1, T, maxChars]),
+      char_mask: new ort.Tensor('float32', charMask, [1, T, maxChars]),
+      feats: new ort.Tensor('float32', feats, [1, T, 4]),
+      mask: new ort.Tensor('float32', mask, [1, T, 1])
+    });
+    const punct = output.punct_logits.data;
+    const cases = output.case_logits.data;
+    for(let t = keepFrom; t < keepTo; t++){
+      let bestPunct = 0, bestCase = 0;
+      for(let k = 1; k < 6; k++) if(punct[t * 6 + k] > punct[t * 6 + bestPunct]) bestPunct = k;
+      for(let k = 1; k < 5; k++) if(cases[t * 5 + k] > cases[t * 5 + bestCase]) bestCase = k;
+      punctIds.push(bestPunct);
+      caseIds.push(bestCase);
+    }
+  }
+  const restored = sylls.map((syllable, i)=> capuApplyCase(syllable.toLowerCase(), CAPU_CASES[caseIds[i]]) + (CAPU_PUNCT[punctIds[i]] === 'NONE' ? '' : CAPU_PUNCT[punctIds[i]])).join(' ');
+  return capuSentenceCaps(restored);
 }
 
 async function blobToMono16k(blob){
@@ -2277,16 +2481,71 @@ async function blobToMono16k(blob){
   return rendered.getChannelData(0);
 }
 
-async function recognizeLocalAudio(blob){
+async function transcribeSamples(audio){
+  if(!audio || audio.length < 1600 || audioLooksSilent(audio)) return '';
   const transcriber = await loadWhisper();
-  const audio = await blobToMono16k(blob);
-  if(audioLooksSilent(audio)) return '';
   const language = WHISPER_LANG[sourceSel.value];
-  const options = language ? { language, task:'transcribe', no_repeat_ngram_size:3 } : { task:'transcribe', no_repeat_ngram_size:3 };
-  const output = await transcriber(audio, options);
-  const text = polishSpokenText(output && output.text ? String(output.text).trim() : '');
+  const options = { task:'transcribe' };
+  // PhoWhisper drops repeated Vietnamese phrases when this limit is on, and the
+  // ending of the sentence comes out as different words.
+  if(sourceSel.value !== 'vi') options.no_repeat_ngram_size = 3;
+  if(language) options.language = language;
+  let output;
+  try{
+    output = await transcriber(audio, options);
+  }catch(err){
+    output = await transcriber(audio, { task:'transcribe' });
+  }
+  let text = polishSpokenText(output && output.text ? String(output.text).trim() : '');
   if(/^[\[\(].*[\]\)]$/.test(text)) return '';
+  if(text && sourceSel.value === 'vi'){
+    try{
+      const restored = await restoreVietnameseSpeech(text);
+      if(restored) text = restored;
+    }catch(err){}
+  }
   return text;
+}
+
+async function recognizeLocalAudio(blob){
+  const audio = await blobToMono16k(blob);
+  return transcribeSamples(audio);
+}
+
+let localUtteranceActive = false;
+let localUtteranceDone = Promise.resolve();
+let utteranceRecorder = null;
+let utteranceChunks = [];
+let utteranceMime = '';
+
+function beginUtteranceRecording(){
+  if(!captureStream || utteranceRecorder || typeof MediaRecorder === 'undefined') return;
+  utteranceMime = pickRecorderMime();
+  utteranceChunks = [];
+  const rec = utteranceMime
+    ? new MediaRecorder(captureStream, { mimeType: utteranceMime, audioBitsPerSecond: 128000 })
+    : new MediaRecorder(captureStream);
+  rec.ondataavailable = (event)=>{
+    if(event.data && event.data.size) utteranceChunks.push(event.data);
+  };
+  rec.start(200);
+  utteranceRecorder = rec;
+}
+
+function finishUtteranceRecording(){
+  return new Promise((resolve)=>{
+    const rec = utteranceRecorder;
+    const chunks = utteranceChunks;
+    const mime = (rec && rec.mimeType) || utteranceMime || 'audio/webm';
+    utteranceRecorder = null;
+    utteranceChunks = [];
+    if(!rec || rec.state === 'inactive'){
+      resolve(chunks.length ? new Blob(chunks, { type: mime }) : null);
+      return;
+    }
+    rec.onstop = ()=> resolve(chunks.length ? new Blob(chunks, { type: mime }) : null);
+    try{ rec.stop(); }catch(e){ resolve(null); }
+  });
 }
 
 function shouldUseGoogleSpeech(){
@@ -2341,9 +2600,14 @@ function stopCapturePipeline(){
     try{ if(captureRecorder.state !== 'inactive') captureRecorder.stop(); }catch(e){}
     captureRecorder = null;
   }
-  if(captureStream){
+  if(captureStream && !localUtteranceActive){
     captureStream.getTracks().forEach(t=>t.stop());
     captureStream = null;
+  }
+  if(!localUtteranceActive && utteranceRecorder){
+    try{ if(utteranceRecorder.state !== 'inactive') utteranceRecorder.stop(); }catch(e){}
+    utteranceRecorder = null;
+    utteranceChunks = [];
   }
   captureChunkBusy = false;
   usingCloudMic = false;
@@ -2426,9 +2690,97 @@ function recordFixedChunk(mime, ms){
   });
 }
 
-async function startContinuousCloudListening(stream, statusText){
+async function startLocalUtteranceListening(stream, statusText){
+  await localUtteranceDone;
+  captureStream = stream;
+  attachSilenceMonitor(stream);
+  usingCloudMic = true;
+  isListening = true;
+  micWrap.classList.add('listening');
+  statusEl.textContent = statusText;
+  lastVoiceActivityAt = Date.now();
+  captureStream.getAudioTracks().forEach(t=>{
+    t.addEventListener('ended', ()=>{ if(isListening) stopListening(); });
+  });
   if(typeof MediaRecorder === 'undefined'){
-    statusEl.textContent = 'This browser cannot record the microphone for on-device speech.';
+    addErrorLine('This browser cannot record the microphone for speech recognition.');
+    stopListening();
+    return;
+  }
+  beginUtteranceRecording();
+
+  localUtteranceActive = true;
+  let finishLocalUtterance = ()=>{};
+  localUtteranceDone = new Promise(resolve=>{ finishLocalUtterance = resolve; });
+  const gen = ++continuousRecordGen;
+  let heardSpeech = false;
+  let utteranceStartedAt = Date.now();
+  let transcribeQueue = Promise.resolve();
+  const queueUtterance = (blob)=>{
+    transcribeQueue = transcribeQueue.then(async ()=>{
+      if(!blob || blob.size < 800) return;
+      if(isListening) statusEl.textContent = 'Recognizing speech…';
+      try{
+        const text = await recognizeLocalAudio(blob);
+        if(text) queueSpeechForTranslate(text);
+      }catch(err){
+        addErrorLine('Speech recognition error: ' + (err && err.message ? err.message : 'failed'));
+      }finally{
+        if(isListening && gen === continuousRecordGen) statusEl.textContent = statusText;
+      }
+    });
+  };
+  const restartRecording = ()=>{
+    heardSpeech = false;
+    utteranceStartedAt = Date.now();
+    if(isListening && captureStream) beginUtteranceRecording();
+  };
+
+  while(isListening && gen === continuousRecordGen){
+    if(isTtsPlaying()){
+      await finishUtteranceRecording();
+      heardSpeech = false;
+      setInterim('Translation playing — mic paused so speakers are not re-transcribed');
+      await sleep(120);
+      continue;
+    }
+    if(!utteranceRecorder) restartRecording();
+    if(Date.now() - lastVoiceActivityAt < 220) heardSpeech = true;
+    const pauseMs = getContextPauseMs();
+    const paused = heardSpeech && Date.now() - lastVoiceActivityAt >= pauseMs;
+    const elapsed = Date.now() - utteranceStartedAt;
+    if(elapsed >= 600 && (paused || elapsed >= 15000)){
+      const blob = await finishUtteranceRecording();
+      const spoke = heardSpeech;
+      restartRecording();
+      if(spoke && blob) queueUtterance(blob);
+    }else if(paused){
+      await finishUtteranceRecording();
+      restartRecording();
+    }
+    await sleep(80);
+  }
+  const blob = await finishUtteranceRecording();
+  if(captureStream){
+    captureStream.getTracks().forEach(t=>t.stop());
+    captureStream = null;
+  }
+  if(heardSpeech && blob) queueUtterance(blob);
+  try{
+    await transcribeQueue;
+  }finally{
+    localUtteranceActive = false;
+    finishLocalUtterance();
+  }
+}
+
+async function startContinuousCloudListening(stream, statusText){
+  if(!shouldUseGoogleSpeech()){
+    await startLocalUtteranceListening(stream, statusText);
+    return;
+  }
+  if(typeof MediaRecorder === 'undefined'){
+    statusEl.textContent = 'This browser cannot record the microphone for speech recognition.';
     stopListening();
     return;
   }
@@ -2548,8 +2900,10 @@ async function startMicCloudListening(){
 async function startMicLocalListening(){
   try{
     statusEl.textContent = 'Preparing on-device speech recognition…';
-    await loadWhisper();
     const stream = await openMicStream();
+    captureStream = stream;
+    beginUtteranceRecording();
+    await loadWhisper();
     usingCloudMic = true;
     startContinuousCloudListening(stream, 'Listening on this device… translates after you pause');
   }catch(err){
@@ -2559,6 +2913,15 @@ async function startMicLocalListening(){
     } else {
       isListening = false;
       micWrap.classList.remove('listening');
+      if(utteranceRecorder){
+        try{ if(utteranceRecorder.state !== 'inactive') utteranceRecorder.stop(); }catch(e){}
+        utteranceRecorder = null;
+        utteranceChunks = [];
+      }
+      if(captureStream){
+        captureStream.getTracks().forEach(t=>t.stop());
+        captureStream = null;
+      }
       addErrorLine('On-device speech recognition failed: ' + msg);
       updateIdleStatus();
     }
@@ -2597,6 +2960,7 @@ async function startMicListening(){
 async function startListening(){
   beginTranslatorPrepare();
   prepareLocalTranslationModels();
+  if(sourceSel.value === 'vi') loadVietnamesePunctuation().catch(()=>{});
   if(getAudioSource() === 'tab') await startTabListening();
   else await startMicListening();
 }
@@ -2612,7 +2976,7 @@ function stopListening(){
   setInterim('');
   recNetworkRetries = 0;
   stopBrowserRecognition();
-  stopCapturePipeline();
+  if(!localUtteranceActive) stopCapturePipeline();
   releaseSilenceMonitor();
 }
 

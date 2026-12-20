@@ -1,0 +1,2484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Live Translation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#12141C;
+    --panel:#1A1E2A;
+    --panel-2:#20263566;
+    --border:#272C3C;
+    --text:#ECEDF3;
+    --muted:#8A91A8;
+    --amber:#F2B84B;
+    --amber-dim:#F2B84B33;
+    --teal:#6ED3C4;
+    --teal-dim:#6ED3C422;
+    --danger:#E8697A;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:'Inter',sans-serif;-webkit-tap-highlight-color:transparent;}
+  .app{
+    max-width:480px;
+    margin:0 auto;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    background:var(--bg);
+  }
+
+  /* Header */
+  header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    padding:20px 20px 12px;
+  }
+  .brand{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:600;
+    font-size:1.15rem;
+    letter-spacing:0.01em;
+  }
+  .brand .dot{
+    width:10px;height:10px;border-radius:50%;
+    background:var(--amber);
+    box-shadow:0 0 0 4px var(--amber-dim);
+  }
+  .icon-btn{
+    width:38px;height:38px;
+    border-radius:10px;
+    border:1px solid var(--border);
+    background:var(--panel);
+    color:var(--muted);
+    display:flex;align-items:center;justify-content:center;
+    font-size:1.05rem;
+    cursor:pointer;
+  }
+  .icon-btn:active{background:var(--panel-2);}
+  .header-actions{
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .header-text-btn{
+    height:38px;
+    padding:0 12px;
+    border-radius:10px;
+    border:1px solid var(--border);
+    background:var(--panel);
+    color:var(--muted);
+    font-family:'Inter',sans-serif;
+    font-size:0.82rem;
+    font-weight:500;
+    cursor:pointer;
+  }
+  .header-text-btn:active{background:var(--panel-2);}
+
+  /* Language bar */
+  .lang-bar{
+    display:flex;
+    align-items:center;
+    gap:10px;
+    padding:0 20px 16px;
+  }
+  .lang-bar select{
+    flex:1;
+    appearance:none;
+    background:var(--panel);
+    border:1px solid var(--border);
+    color:var(--text);
+    font-family:'Inter',sans-serif;
+    font-weight:500;
+    font-size:0.92rem;
+    padding:11px 12px;
+    border-radius:10px;
+  }
+  #swapBtn{
+    width:38px;height:38px;flex-shrink:0;
+    border-radius:50%;
+    border:1px solid var(--border);
+    background:var(--panel);
+    color:var(--amber);
+    font-size:1.1rem;
+    cursor:pointer;
+  }
+  #swapBtn:active{transform:scale(0.92);}
+
+  /* Settings panel */
+  .settings-panel{
+    margin:0 20px 16px;
+    padding:16px;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:12px;
+    max-height:min(58vh, 420px);
+    overflow-y:auto;
+    scrollbar-gutter:stable;
+  }
+  .settings-panel label{
+    display:block;
+    font-size:0.8rem;
+    color:var(--muted);
+    margin-bottom:6px;
+  }
+  .settings-panel input[type="password"],
+  .settings-panel input[type="text"],
+  .settings-panel select{
+    width:100%;
+    padding:10px 12px;
+    border-radius:8px;
+    border:1px solid var(--border);
+    background:var(--bg);
+    color:var(--text);
+    font-size:0.9rem;
+    margin-bottom:10px;
+    font-family:'Inter',sans-serif;
+  }
+  .settings-panel .primary-btn,
+  .settings-panel .secondary-btn{
+    border:none;
+    padding:9px 16px;
+    border-radius:8px;
+    font-weight:600;
+    font-size:0.85rem;
+    cursor:pointer;
+  }
+  .settings-panel .primary-btn{
+    background:var(--amber);
+    color:#1a1300;
+  }
+  .settings-panel .secondary-btn{
+    background:var(--bg);
+    color:var(--text);
+    border:1px solid var(--border);
+  }
+  .settings-section{
+    padding-top:14px;
+    margin-top:14px;
+    border-top:1px solid var(--border);
+  }
+  .settings-section:first-child{
+    padding-top:0;
+    margin-top:0;
+    border-top:none;
+  }
+  .settings-section h3{
+    margin:0 0 12px;
+    font-family:'Space Grotesk',sans-serif;
+    font-size:0.85rem;
+    font-weight:600;
+    letter-spacing:0.02em;
+    color:var(--text);
+  }
+  .setting-row{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin-bottom:12px;
+  }
+  .setting-row > span{
+    font-size:0.9rem;
+    color:var(--text);
+  }
+  .toggle{
+    position:relative;
+    width:44px;height:26px;
+    flex-shrink:0;
+  }
+  .toggle input{
+    opacity:0;width:0;height:0;position:absolute;
+  }
+  .toggle .slider{
+    position:absolute;inset:0;
+    background:var(--bg);
+    border:1px solid var(--border);
+    border-radius:999px;
+    cursor:pointer;
+    transition:background 0.15s;
+  }
+  .toggle .slider::after{
+    content:'';
+    position:absolute;
+    width:18px;height:18px;
+    border-radius:50%;
+    background:var(--muted);
+    top:3px;left:3px;
+    transition:transform 0.15s, background 0.15s;
+  }
+  .toggle input:checked + .slider{
+    background:var(--amber-dim);
+    border-color:var(--amber);
+  }
+  .toggle input:checked + .slider::after{
+    transform:translateX(18px);
+    background:var(--amber);
+  }
+  .rate-row{
+    margin-bottom:4px;
+  }
+  .rate-row input[type="range"]{
+    width:100%;
+    margin:0 0 4px;
+    accent-color:var(--amber);
+  }
+  .rate-meta{
+    display:flex;
+    justify-content:space-between;
+    font-size:0.75rem;
+    color:var(--muted);
+    margin-bottom:8px;
+  }
+  .voice-pick{
+    display:grid;
+    gap:8px;
+    margin-bottom:4px;
+  }
+  .voice-pick select{margin-bottom:0;}
+  .usage-note{
+    font-size:0.75rem;
+    color:var(--muted);
+    margin:10px 0 0;
+    line-height:1.5;
+  }
+  .usage-note span{color:var(--teal);font-weight:600;}
+  .key-status{font-size:0.75rem;margin-top:2px;}
+  .key-status.ok{color:var(--teal);}
+  .key-status.missing{color:var(--danger);}
+  .settings-actions{
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+  }
+
+  /* Transcript */
+  main.transcript{
+    flex:1;
+    overflow-y:auto;
+    padding:8px 20px;
+    display:flex;
+    flex-direction:column;
+    gap:16px;
+  }
+  .empty-state{
+    margin:auto;
+    text-align:center;
+    color:var(--muted);
+    font-size:0.9rem;
+    max-width:220px;
+    line-height:1.6;
+  }
+  .turn{
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+    animation:rise 0.25s ease-out;
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:translateY(0);}}
+  .line{
+    padding:10px 14px;
+    border-radius:12px;
+    font-size:0.95rem;
+    line-height:1.45;
+    max-width:88%;
+  }
+  .line.original{
+    align-self:flex-start;
+    background:var(--panel);
+    color:var(--muted);
+    border:1px solid var(--border);
+  }
+  .line.translated{
+    align-self:flex-end;
+    background:var(--teal-dim);
+    color:var(--text);
+    border:1px solid #6ED3C444;
+    display:flex;
+    align-items:flex-start;
+    gap:8px;
+  }
+  .line.translated .replay{
+    background:none;border:none;color:var(--teal);
+    cursor:pointer;font-size:0.95rem;flex-shrink:0;margin-top:1px;
+  }
+  .line.error{
+    align-self:center;
+    background:#E8697A1a;
+    color:var(--danger);
+    border:1px solid #E8697A44;
+    font-size:0.85rem;
+  }
+  .line.original.pending{
+    opacity:0.72;
+    border-style:dashed;
+  }
+  .interim{
+    align-self:flex-start;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    max-width:88%;
+    padding:0 14px;
+  }
+  .interim-text{
+    color:var(--muted);
+    font-size:0.9rem;
+    font-style:italic;
+  }
+  .interim-clear{
+    background:none;
+    border:none;
+    color:var(--muted);
+    font-size:0.8rem;
+    cursor:pointer;
+    flex-shrink:0;
+    padding:2px 4px;
+    border-radius:6px;
+  }
+  .interim-clear:active{background:var(--panel-2);}
+
+  /* Footer / mic control */
+  footer{
+    padding:18px 20px 28px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:10px;
+  }
+  .mic-wrap{
+    position:relative;
+    width:96px;height:96px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .ring{
+    position:absolute;
+    inset:0;
+    border-radius:50%;
+    border:2px solid var(--amber);
+    opacity:0;
+  }
+  .mic-wrap.listening .ring{
+    animation:pulse 1.6s ease-out infinite;
+  }
+  .mic-wrap.listening .ring:nth-child(2){animation-delay:0.5s;}
+  @keyframes pulse{
+    0%{transform:scale(0.7);opacity:0.6;}
+    100%{transform:scale(1.5);opacity:0;}
+  }
+  #micBtn{
+    width:72px;height:72px;
+    border-radius:50%;
+    border:none;
+    background:var(--amber);
+    color:#1a1300;
+    font-size:1.6rem;
+    display:flex;align-items:center;justify-content:center;
+    cursor:pointer;
+    z-index:1;
+    transition:background 0.15s;
+  }
+  .mic-wrap.listening #micBtn{
+    background:var(--danger);
+    color:#2a0a0f;
+  }
+  .status{
+    font-size:0.85rem;
+    color:var(--muted);
+    text-align:center;
+    min-height:1.2em;
+  }
+  .settings-field{margin-bottom:2px;}
+  .settings-field[hidden]{display:none !important;}
+  .platform-note{
+    font-size:0.75rem;
+    color:var(--teal);
+    margin:0 0 12px;
+    line-height:1.5;
+  }
+  @supports (padding: max(0px)) {
+    header{padding-top:max(20px, env(safe-area-inset-top));}
+    footer{padding-bottom:max(28px, calc(16px + env(safe-area-inset-bottom)));}
+    .app{padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right);}
+  }
+  @media (max-width:520px){
+    .settings-panel{max-height:min(62vh, 520px);}
+    #micBtn{width:76px;height:76px;}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand"><span class="dot"></span>Live Translation</div>
+    <div class="header-actions">
+      <button type="button" class="header-text-btn" id="clearTranscriptBtn">Clear</button>
+      <button class="icon-btn" id="settingsToggle" aria-label="Settings">⚙</button>
+    </div>
+  </header>
+
+  <div class="lang-bar">
+    <select id="sourceLang"></select>
+    <button id="swapBtn" aria-label="Swap languages">⇄</button>
+    <select id="targetLang"></select>
+  </div>
+
+  <div class="settings-panel" id="settingsPanel" hidden>
+    <div class="settings-section">
+      <h3>Translation</h3>
+      <p class="usage-note" id="translateHelp">No API key is needed. The first translation downloads a free language model into this browser, then translation can run on this device.</p>
+      <p class="usage-note">Characters translated this month: <span id="usageCount">0</span></p>
+      <label for="apiKeyInput">Optional Google Cloud API key</label>
+      <input type="password" id="apiKeyInput" placeholder="Only needed for Google speech or Google voices">
+      <div class="settings-actions">
+        <button type="button" class="primary-btn" id="saveKeyBtn">Save key</button>
+      </div>
+      <div class="key-status" id="keyStatus"></div>
+      <div class="key-status" id="apiCheckStatus"></div>
+      <p class="usage-note">Leave this blank to use the free translation path. A saved key is used only if you choose Google speech input or Google voices, or if the free translator cannot handle a language.</p>
+    </div>
+
+    <div class="settings-section">
+      <h3>Audio devices</h3>
+      <p class="platform-note" id="platformNote" hidden></p>
+      <div class="settings-field" id="fieldAudioSource">
+        <label for="audioSource">Listen from</label>
+        <select id="audioSource" aria-label="Audio source">
+          <option value="mic">Microphone</option>
+          <option value="tab" id="audioSourceTabOpt">Tab / system audio (e.g. YouTube)</option>
+        </select>
+      </div>
+      <div class="settings-field" id="fieldSpeechInput">
+        <label for="speechInputSel">Speech input</label>
+        <select id="speechInputSel" aria-label="Speech input">
+          <option value="browser">Browser (Chrome live captions)</option>
+          <option value="local">This device (downloaded speech model)</option>
+          <option value="google">Google Cloud Speech-to-Text (optional key)</option>
+        </select>
+      </div>
+      <div class="settings-field">
+        <label for="contextPauseSel">Translate after pause</label>
+        <select id="contextPauseSel" aria-label="Translate after pause">
+          <option value="1000">Short (1 s)</option>
+          <option value="1500">Default (1.5 s)</option>
+          <option value="2500">Medium (2.5 s)</option>
+          <option value="4000">Long (4 s)</option>
+          <option value="6000">Very long (6 s)</option>
+        </select>
+      </div>
+      <p class="usage-note" id="contextPauseHelp">Shows the speaker language live while talking. After silence for this long, the block is finalized and translated.</p>
+      <div class="settings-field" id="fieldAudioInput">
+        <label for="audioInputSel">Input device</label>
+        <select id="audioInputSel" aria-label="Input device"></select>
+      </div>
+      <div class="settings-field" id="fieldAudioOutput">
+        <label for="audioOutputSel">Output device</label>
+        <select id="audioOutputSel" aria-label="Output device"></select>
+      </div>
+      <p class="usage-note" id="audioDeviceHelp">Pick mic and speaker devices here. For YouTube: choose “Tab / system audio”, tap the mic, then select the Chrome tab and enable “Share tab audio”. The first tab session downloads a free speech model.</p>
+    </div>
+
+    <div class="settings-section">
+      <h3>Voice output</h3>
+      <div class="setting-row">
+        <span>Audio out</span>
+        <label class="toggle" aria-label="Audio out">
+          <input type="checkbox" id="audioOutToggle" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+      <label for="speechRate">Speech speed</label>
+      <div class="rate-row">
+        <input type="range" id="speechRate" min="0.5" max="2" step="0.1" value="1">
+        <div class="rate-meta"><span>Slower</span><span id="speechRateValue">1.0×</span><span>Faster</span></div>
+      </div>
+      <div class="settings-field" id="fieldTtsEngine">
+        <label for="ttsEngine">Speech engine</label>
+        <select id="ttsEngine" aria-label="Speech engine">
+          <option value="system" id="ttsEngineSystemOpt">This device (Samsung / Windows / system TTS)</option>
+          <option value="google">Google Cloud Text-to-Speech (optional key)</option>
+        </select>
+      </div>
+      <label>Voice per language</label>
+      <div class="voice-pick">
+        <select id="voiceLangSel" aria-label="Language for voice"></select>
+        <select id="voiceSel" aria-label="Voice"></select>
+      </div>
+      <div class="settings-actions">
+        <button type="button" class="secondary-btn" id="reloadVoicesBtn">Reload voices</button>
+      </div>
+      <p class="usage-note" id="voiceHelp">Playback uses this device’s built-in voices. Google Cloud voices are optional and need an API key.</p>
+    </div>
+  </div>
+
+  <main class="transcript" id="transcript">
+    <div class="empty-state" id="emptyState">Tap the mic and start speaking. Your words appear on the left, the translation on the right.</div>
+  </main>
+
+  <footer>
+    <div class="mic-wrap" id="micWrap">
+      <div class="ring"></div>
+      <div class="ring"></div>
+      <button id="micBtn" aria-label="Start listening">●</button>
+    </div>
+    <div class="status" id="status">Press button to start and stop translation</div>
+  </footer>
+</div>
+
+<script>
+const LANGUAGES = [
+  {code:'en', name:'English',    locale:'en-US'},
+  {code:'es', name:'Spanish',    locale:'es-ES'},
+  {code:'fr', name:'French',     locale:'fr-FR'},
+  {code:'de', name:'German',     locale:'de-DE'},
+  {code:'it', name:'Italian',    locale:'it-IT'},
+  {code:'pt', name:'Portuguese', locale:'pt-PT'},
+  {code:'zh', name:'Chinese',    locale:'zh-CN'},
+  {code:'ja', name:'Japanese',   locale:'ja-JP'},
+  {code:'ko', name:'Korean',     locale:'ko-KR'},
+  {code:'ar', name:'Arabic',     locale:'ar-SA'},
+  {code:'hi', name:'Hindi',      locale:'hi-IN'},
+  {code:'id', name:'Indonesian', locale:'id-ID'},
+  {code:'vi', name:'Vietnamese', locale:'vi-VN'},
+  {code:'km', name:'Khmer (Cambodian)', locale:'km-KH'},
+  {code:'lo', name:'Lao',        locale:'lo-LA'},
+  {code:'th', name:'Thai',       locale:'th-TH'},
+];
+
+const sourceSel = document.getElementById('sourceLang');
+const targetSel = document.getElementById('targetLang');
+const transcript = document.getElementById('transcript');
+const statusEl = document.getElementById('status');
+const micBtn = document.getElementById('micBtn');
+const micWrap = document.getElementById('micWrap');
+const settingsPanel = document.getElementById('settingsPanel');
+const settingsToggle = document.getElementById('settingsToggle');
+const apiKeyInput = document.getElementById('apiKeyInput');
+const keyStatus = document.getElementById('keyStatus');
+const apiCheckStatus = document.getElementById('apiCheckStatus');
+const reloadVoicesBtn = document.getElementById('reloadVoicesBtn');
+const usageCountEl = document.getElementById('usageCount');
+const audioOutToggle = document.getElementById('audioOutToggle');
+const speechRateEl = document.getElementById('speechRate');
+const speechRateValue = document.getElementById('speechRateValue');
+const voiceLangSel = document.getElementById('voiceLangSel');
+const voiceSel = document.getElementById('voiceSel');
+const ttsEngineSel = document.getElementById('ttsEngine');
+const audioSourceSel = document.getElementById('audioSource');
+const speechInputSel = document.getElementById('speechInputSel');
+const contextPauseSel = document.getElementById('contextPauseSel');
+const fieldSpeechInput = document.getElementById('fieldSpeechInput');
+const audioInputSel = document.getElementById('audioInputSel');
+const audioOutputSel = document.getElementById('audioOutputSel');
+const audioDeviceHelp = document.getElementById('audioDeviceHelp');
+const platformNote = document.getElementById('platformNote');
+const fieldAudioSource = document.getElementById('fieldAudioSource');
+const fieldAudioInput = document.getElementById('fieldAudioInput');
+const fieldAudioOutput = document.getElementById('fieldAudioOutput');
+const fieldTtsEngine = document.getElementById('fieldTtsEngine');
+const audioSourceTabOpt = document.getElementById('audioSourceTabOpt');
+const ttsEngineSystemOpt = document.getElementById('ttsEngineSystemOpt');
+const clearTranscriptBtn = document.getElementById('clearTranscriptBtn');
+
+const STORAGE = {
+  audioOut: 'signal_audio_out',
+  speechRate: 'signal_speech_rate',
+  voices: 'signal_voice_map',
+  ttsEngine: 'signal_tts_engine',
+  audioSource: 'signal_audio_source',
+  audioInput: 'signal_audio_input',
+  audioOutput: 'signal_audio_output',
+  speechInput: 'signal_speech_input',
+  contextPauseMs: 'signal_context_pause_ms',
+};
+
+function isMobileDevice(){
+  const ua = navigator.userAgent || '';
+  if(/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  // iPadOS desktop UA
+  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+}
+function isAppleMobile(){
+  const ua = navigator.userAgent || '';
+  if(/iPhone|iPad|iPod/i.test(ua)) return true;
+  return navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+}
+function isAndroid(){ return /Android/i.test(navigator.userAgent || ''); }
+function isSamsungDevice(){
+  const ua = navigator.userAgent || '';
+  return /SamsungBrowser/i.test(ua) || /SM-/i.test(ua) || /Samsung/i.test(ua);
+}
+function isWindowsDesktop(){
+  return /Windows/i.test(navigator.userAgent || '') && !isMobileDevice();
+}
+function supportsTabAudioCapture(){
+  return !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !isMobileDevice();
+}
+function isEmbeddedBrowser(){
+  try{ return window.self !== window.top; }catch(e){ return true; }
+}
+function updateIdleStatus(){
+  if(isListening) return;
+  statusEl.textContent = 'Press button to start and stop translation';
+}
+function apiKeyRequiredError(feature){
+  return feature + ' needs an optional Google Cloud API key. Open Settings, paste the key, and click Save key. The free path does not need a key.';
+}
+function supportsOutputRouting(){
+  return typeof HTMLAudioElement !== 'undefined'
+    && typeof HTMLAudioElement.prototype.setSinkId === 'function'
+    && !isAppleMobile();
+}
+function supportsBrowserSpeechRec(){
+  return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+function supportsSystemTts(){
+  return 'speechSynthesis' in window;
+}
+function systemTtsLabel(){
+  if(isSamsungDevice()) return 'This device (Samsung TTS)';
+  if(isAndroid()) return 'This device (Android TTS)';
+  if(isAppleMobile()) return 'This device (iOS TTS)';
+  if(isWindowsDesktop()) return 'This device (Windows TTS)';
+  return 'This device (system TTS)';
+}
+
+function applyMobileDefaults(){
+  if(!isMobileDevice()) return;
+  if(getAudioSource() === 'tab') setAudioSource('mic');
+  setAudioOutputId('');
+}
+
+function applyPlatformUi(){
+  const mobile = isMobileDevice();
+  applyMobileDefaults();
+
+  if(ttsEngineSystemOpt){
+    const ok = supportsSystemTts();
+    ttsEngineSystemOpt.hidden = !ok;
+    ttsEngineSystemOpt.disabled = !ok;
+    ttsEngineSystemOpt.textContent = systemTtsLabel();
+  }
+  if(fieldTtsEngine){
+    fieldTtsEngine.hidden = !supportsSystemTts();
+  }
+  if(audioSourceTabOpt){
+    audioSourceTabOpt.hidden = !supportsTabAudioCapture();
+    audioSourceTabOpt.disabled = !supportsTabAudioCapture();
+  }
+  if(fieldAudioSource){
+    fieldAudioSource.hidden = mobile || !supportsTabAudioCapture();
+  }
+  if(fieldAudioInput){
+    fieldAudioInput.hidden = mobile;
+  }
+  if(fieldAudioOutput){
+    fieldAudioOutput.hidden = mobile || !supportsOutputRouting();
+  }
+
+  if(platformNote){
+    if(mobile){
+      platformNote.hidden = false;
+      if(isAppleMobile()){
+        platformNote.textContent = 'iPhone/iPad: microphone plus this device’s voices. Tab/YouTube capture is unavailable. Mic recognition can be limited on iOS.';
+      } else if(isSamsungDevice()){
+        platformNote.textContent = 'Samsung tablet/phone: playback uses Samsung TTS. Install languages in Settings → Speakers and audio → Text-to-speech.';
+      } else if(isAndroid()){
+        platformNote.textContent = 'Android tablet: playback uses installed Android voices. Tab/YouTube capture is a desktop feature.';
+      } else {
+        platformNote.textContent = 'Mobile mode: microphone plus this device’s voices. Desktop-only capture options are hidden.';
+      }
+    } else {
+      platformNote.hidden = true;
+      platformNote.textContent = '';
+    }
+  }
+
+  if(getTtsEngine() === 'google' && !getApiKey() && supportsSystemTts()) setTtsEngine('system');
+  if(getTtsEngine() === 'system' && !supportsSystemTts() && getApiKey()) setTtsEngine('google');
+  if(getAudioSource() === 'tab' && !supportsTabAudioCapture()) setAudioSource('mic');
+}
+
+
+function getAudioOut(){
+  const v = localStorage.getItem(STORAGE.audioOut);
+  return v === null ? true : v === '1';
+}
+function setAudioOut(on){ localStorage.setItem(STORAGE.audioOut, on ? '1' : '0'); }
+
+function getSpeechRate(){
+  const v = parseFloat(localStorage.getItem(STORAGE.speechRate) || '1');
+  return Number.isFinite(v) ? Math.min(2, Math.max(0.5, v)) : 1;
+}
+function setSpeechRate(rate){ localStorage.setItem(STORAGE.speechRate, String(rate)); }
+
+function getTtsEngine(){
+  const v = localStorage.getItem(STORAGE.ttsEngine);
+  // Migrate older "windows" value to system device TTS
+  if(v === 'google' && getApiKey()) return 'google';
+  if(supportsSystemTts()) return 'system';
+  return getApiKey() ? 'google' : 'system';
+}
+function setTtsEngine(engine){
+  const value = engine === 'google' && getApiKey() ? 'google' : (supportsSystemTts() ? 'system' : (getApiKey() ? 'google' : 'system'));
+  localStorage.setItem(STORAGE.ttsEngine, value);
+}
+
+function getAudioSource(){
+  if(!supportsTabAudioCapture()) return 'mic';
+  return localStorage.getItem(STORAGE.audioSource) === 'tab' ? 'tab' : 'mic';
+}
+function setAudioSource(source){
+  const value = (source === 'tab' && supportsTabAudioCapture()) ? 'tab' : 'mic';
+  localStorage.setItem(STORAGE.audioSource, value);
+}
+function getAudioInputId(){ return localStorage.getItem(STORAGE.audioInput) || ''; }
+function setAudioInputId(id){ localStorage.setItem(STORAGE.audioInput, id || ''); }
+function getAudioOutputId(){ return localStorage.getItem(STORAGE.audioOutput) || ''; }
+function setAudioOutputId(id){ localStorage.setItem(STORAGE.audioOutput, id || ''); }
+
+function getSpeechInputMode(){
+  const v = localStorage.getItem(STORAGE.speechInput);
+  if(v === 'google' && getApiKey()) return 'google';
+  if(v === 'local') return 'local';
+  if(v === 'browser' || !v) return supportsBrowserSpeechRec() ? 'browser' : 'local';
+  return supportsBrowserSpeechRec() ? 'browser' : 'local';
+}
+function setSpeechInputMode(mode){
+  const value = mode === 'google' && getApiKey() ? 'google' : (mode === 'local' ? 'local' : 'browser');
+  localStorage.setItem(STORAGE.speechInput, value);
+}
+function applyFreeDefaultsOnce(){
+  if(localStorage.getItem('signal_free_defaults_v1') === '1') return;
+  localStorage.setItem(STORAGE.speechInput, supportsBrowserSpeechRec() ? 'browser' : 'local');
+  if(supportsSystemTts()) localStorage.setItem(STORAGE.ttsEngine, 'system');
+  localStorage.setItem('signal_free_defaults_v1', '1');
+}
+
+function getContextPauseMs(){
+  const v = parseInt(localStorage.getItem(STORAGE.contextPauseMs) || '1500', 10);
+  return Number.isFinite(v) ? Math.min(8000, Math.max(800, v)) : 1500;
+}
+function setContextPauseMs(ms){
+  localStorage.setItem(STORAGE.contextPauseMs, String(Math.min(8000, Math.max(800, ms))));
+}
+
+function getVoiceMap(){
+  try{ return JSON.parse(localStorage.getItem(STORAGE.voices) || '{}') || {}; }
+  catch(e){ return {}; }
+}
+function setVoiceForLang(code, voiceURI){
+  const map = getVoiceMap();
+  if(voiceURI) map[code] = voiceURI;
+  else delete map[code];
+  localStorage.setItem(STORAGE.voices, JSON.stringify(map));
+}
+
+function populateLangs(){
+  LANGUAGES.forEach(l=>{
+    const o1 = document.createElement('option'); o1.value=l.code; o1.textContent=l.name;
+    const o2 = document.createElement('option'); o2.value=l.code; o2.textContent=l.name;
+    sourceSel.appendChild(o1); targetSel.appendChild(o2);
+    const o3 = document.createElement('option'); o3.value=l.code; o3.textContent=l.name;
+    voiceLangSel.appendChild(o3);
+  });
+  sourceSel.value='en'; targetSel.value='vi';
+  voiceLangSel.value='vi';
+}
+populateLangs();
+
+function localeFor(code){
+  const l = LANGUAGES.find(x=>x.code===code);
+  return l ? l.locale : code;
+}
+
+function langPrefix(localeOrCode){
+  return String(localeOrCode || '').split('-')[0].toLowerCase();
+}
+
+document.getElementById('swapBtn').addEventListener('click', ()=>{
+  const s = sourceSel.value; sourceSel.value = targetSel.value; targetSel.value = s;
+  translatorCache = { key:'', translator:null };
+  translatorCreatePromise = null;
+  if(isListening) restartRecognition();
+});
+
+/* ---------- API key handling ---------- */
+function getApiKey(){ return localStorage.getItem('gt_api_key') || ''; }
+function setApiKey(key){ localStorage.setItem('gt_api_key', key); }
+
+function refreshKeyStatus(){
+  const key = getApiKey();
+  if(key){
+    keyStatus.textContent = 'Key saved on this device.';
+    keyStatus.className = 'key-status ok';
+    apiKeyInput.value = key;
+  } else {
+    keyStatus.textContent = 'No Google key saved. Translation still works without one.';
+    keyStatus.className = 'key-status ok';
+    if(apiCheckStatus) apiCheckStatus.textContent = '';
+  }
+}
+
+function explainGoogleApiError(message, status){
+  const m = String(message || '').toLowerCase();
+  if(m.includes('api key not valid')) return 'API key is invalid. Create a new key in Google Cloud Console → Credentials.';
+  if(m.includes('has not been used') || m.includes('is disabled') || m.includes('access not configured')){
+    return 'This Google Cloud API is not enabled yet. Enable it for this project, wait a few minutes, then click Save key or Reload Google voices.';
+  }
+  if(m.includes('are blocked') || m.includes('service_blocked') || m.includes('api_key_service_blocked')){
+    return 'This API is blocked on your key. In Credentials → your key → API restrictions, allow Cloud Translation API, Cloud Text-to-Speech API, and Cloud Speech-to-Text API.';
+  }
+  if(m.includes('referer') || m.includes('referrer')){
+    return 'This website is blocked by your key\'s HTTP referrer restrictions. Add this URL and localhost (for testing) under Application restrictions.';
+  }
+  if(status === 403 || m.includes('permission') || m.includes('forbidden')){
+    return 'Key cannot access this Google API. Under API restrictions, allow Translation, Text-to-Speech, and Speech-to-Text.';
+  }
+  return message || ('Request failed (' + status + ')');
+}
+
+async function verifyGoogleApis(key){
+  if(!key) return { translation:null, tts:null, stt:null };
+  const [tRes, sRes, sttRes] = await Promise.all([
+    fetch('https://translation.googleapis.com/language/translate/v2?key=' + encodeURIComponent(key), {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ q:'test', source:'en', target:'vi', format:'text' })
+    }),
+    fetch('https://texttospeech.googleapis.com/v1/voices?key=' + encodeURIComponent(key)),
+    fetch('https://speech.googleapis.com/v1/speech:recognize?key=' + encodeURIComponent(key), {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        config:{ encoding:'LINEAR16', languageCode:'en-US', sampleRateHertz:16000 },
+        audio:{ content:'' }
+      })
+    })
+  ]);
+  const tData = await tRes.json();
+  const sData = await sRes.json();
+  const sttData = await sttRes.json();
+  const sttMsg = (sttData.error && sttData.error.message) || '';
+  const sttOk = sttRes.status !== 403 && !sttMsg.toLowerCase().includes('has not been used') && !sttMsg.toLowerCase().includes('is disabled');
+  return {
+    translation: tRes.ok ? { ok:true } : { ok:false, message: explainGoogleApiError((tData.error && tData.error.message) || '', tRes.status) },
+    tts: sRes.ok ? { ok:true, count:(sData.voices || []).length } : { ok:false, message: explainGoogleApiError((sData.error && sData.error.message) || '', sRes.status) },
+    stt: sttOk ? { ok:true } : { ok:false, message: explainGoogleApiError(sttMsg, sttRes.status) }
+  };
+}
+
+async function refreshApiCheckStatus(){
+  if(!apiCheckStatus) return;
+  const key = getApiKey();
+  if(!key){
+    apiCheckStatus.textContent = '';
+    apiCheckStatus.className = 'key-status';
+    return;
+  }
+  apiCheckStatus.textContent = 'Checking Translation and Text-to-Speech access…';
+  apiCheckStatus.className = 'key-status';
+  const check = await verifyGoogleApis(key);
+  const parts = [];
+  if(check.translation && check.translation.ok) parts.push('Translation: OK');
+  else parts.push('Translation: ' + (check.translation && check.translation.message || 'failed'));
+  if(check.tts && check.tts.ok) parts.push('Text-to-Speech: OK (' + check.tts.count + ' voices)');
+  else parts.push('Text-to-Speech: ' + (check.tts && check.tts.message || 'failed'));
+  if(check.stt && check.stt.ok) parts.push('Speech-to-Text: OK');
+  else parts.push('Speech-to-Text: ' + (check.stt && check.stt.message || 'failed'));
+  apiCheckStatus.textContent = parts.join(' · ');
+  const allOk = check.translation && check.translation.ok && check.tts && check.tts.ok && check.stt && check.stt.ok;
+  apiCheckStatus.className = allOk ? 'key-status ok' : 'key-status missing';
+}
+
+document.getElementById('saveKeyBtn').addEventListener('click', async ()=>{
+  setApiKey(apiKeyInput.value.trim());
+  refreshKeyStatus();
+  googleVoicesCache = null;
+  googleVoicesError = '';
+  await refreshApiCheckStatus();
+  await refreshVoiceOptionsAsync(true);
+});
+
+if(reloadVoicesBtn){
+  reloadVoicesBtn.addEventListener('click', async ()=>{
+    googleVoicesCache = null;
+    googleVoicesError = '';
+    await refreshApiCheckStatus();
+    await refreshVoiceOptionsAsync(true);
+  });
+}
+
+settingsToggle.addEventListener('click', ()=>{
+  settingsPanel.hidden = !settingsPanel.hidden;
+  if(!settingsPanel.hidden){
+    applyPlatformUi();
+    refreshApiCheckStatus();
+    refreshVoiceOptionsAsync(true);
+    refreshAudioDevices();
+  }
+});
+
+/* ---------- Voice settings UI ---------- */
+const voiceHelp = document.getElementById('voiceHelp');
+let googleVoicesCache = null; // null = not loaded, [] = loaded empty/failed, array = ok
+let googleVoicesError = '';
+let ttsAudio = null;
+
+function availableVoices(){
+  if(!('speechSynthesis' in window)) return [];
+  return speechSynthesis.getVoices();
+}
+
+function voicesForLangSystem(code){
+  const prefix = langPrefix(code);
+  const locale = localeFor(code).toLowerCase();
+  const langName = (LANGUAGES.find(x=>x.code===code)?.name || '').toLowerCase();
+  return availableVoices().filter(v=>{
+    const lang = (v.lang || '').toLowerCase().replace('_','-');
+    const name = (v.name || '').toLowerCase();
+    return lang === locale
+      || lang.startsWith(prefix + '-')
+      || lang === prefix
+      || (langName && name.includes(langName))
+      || (prefix === 'vi' && /(viet|vi[-_]?vn)/i.test(name + ' ' + lang))
+      || (prefix === 'zh' && /(chinese|mandarin|cantonese|zh[-_])/i.test(name + ' ' + lang))
+      || (prefix === 'ko' && /(korean|ko[-_])/i.test(name + ' ' + lang));
+  });
+}
+
+function voicesForLangGoogle(code){
+  if(!Array.isArray(googleVoicesCache)) return [];
+  const prefix = langPrefix(code);
+  const locale = localeFor(code).toLowerCase();
+  return googleVoicesCache.filter(v=>{
+    const codes = (v.languageCodes || []).map(c=>String(c).toLowerCase().replace('_','-'));
+    return codes.some(c=>c === locale || c.startsWith(prefix + '-') || c === prefix);
+  });
+}
+
+async function loadGoogleVoices(force){
+  const key = getApiKey();
+  if(!key){
+    googleVoicesCache = null;
+    googleVoicesError = 'Google voices need an optional API key. This device’s voices work without one.';
+    return;
+  }
+  if(!force && Array.isArray(googleVoicesCache) && googleVoicesCache.length) return;
+  if(!force && Array.isArray(googleVoicesCache) && !googleVoicesCache.length && googleVoicesError) return;
+  try{
+    const res = await fetch('https://texttospeech.googleapis.com/v1/voices?key=' + encodeURIComponent(key));
+    const data = await res.json();
+    if(!res.ok){
+      googleVoicesCache = [];
+      const raw = (data && data.error && data.error.message) ? data.error.message : ('HTTP ' + res.status);
+      googleVoicesError = explainGoogleApiError(raw, res.status);
+      return;
+    }
+    googleVoicesCache = data.voices || [];
+    googleVoicesError = googleVoicesCache.length ? '' : 'Google returned no voices.';
+  }catch(err){
+    googleVoicesCache = [];
+    googleVoicesError = 'Could not reach Google Text-to-Speech. Check your internet connection.';
+  }
+}
+
+function refreshVoiceOptions(){
+  const code = voiceLangSel.value;
+  const engine = getTtsEngine();
+  const systemVoices = voicesForLangSystem(code);
+  const googleVoices = voicesForLangGoogle(code);
+  const saved = getVoiceMap()[code] || '';
+  voiceSel.innerHTML = '';
+
+  const auto = document.createElement('option');
+  auto.value = '';
+  if(engine === 'google'){
+    if(googleVoices.length) auto.textContent = 'Auto (best Google voice)';
+    else if(!getApiKey()) auto.textContent = 'No Google voices — add an optional API key';
+    else if(googleVoicesError) auto.textContent = 'No voices — see message below';
+    else if(!Array.isArray(googleVoicesCache)) auto.textContent = 'Loading Google voices…';
+    else auto.textContent = 'No Google voices for this language';
+  } else {
+    if(systemVoices.length || availableVoices().length) auto.textContent = 'Auto (best device voice)';
+    else auto.textContent = 'No device voices found yet — open Samsung TTS settings and retry';
+  }
+  voiceSel.appendChild(auto);
+
+  if(engine === 'google'){
+    if(googleVoices.length){
+      const group = document.createElement('optgroup');
+      group.label = 'Google Cloud';
+      googleVoices
+        .slice()
+        .sort((a,b)=>String(a.name).localeCompare(String(b.name)))
+        .forEach(v=>{
+          const o = document.createElement('option');
+          o.value = 'gcloud:' + v.name;
+          const lang = (v.languageCodes && v.languageCodes[0]) || '';
+          const gender = v.ssmlGender && v.ssmlGender !== 'SSML_VOICE_GENDER_UNSPECIFIED' ? ' · ' + v.ssmlGender.toLowerCase() : '';
+          o.textContent = v.name + (lang ? ' · ' + lang : '') + gender;
+          group.appendChild(o);
+        });
+      voiceSel.appendChild(group);
+    }
+  } else {
+    const list = systemVoices.length ? systemVoices : availableVoices();
+    if(list.length){
+      const group = document.createElement('optgroup');
+      group.label = systemVoices.length ? systemTtsLabel() : (systemTtsLabel() + ' — other installed voices');
+      list.forEach(v=>{
+        const o = document.createElement('option');
+        o.value = 'system:' + v.voiceURI;
+        o.textContent = v.name + (v.lang ? ' · ' + v.lang : '');
+        group.appendChild(o);
+      });
+      voiceSel.appendChild(group);
+    }
+  }
+
+  const enginePrefixed = engine === 'google' ? 'gcloud:' : 'system:';
+  if(saved.startsWith(enginePrefixed) && [...voiceSel.options].some(o=>o.value===saved)){
+    voiceSel.value = saved;
+  } else if(saved && !saved.includes(':') && engine === 'system' && [...voiceSel.options].some(o=>o.value===('system:'+saved))){
+    voiceSel.value = 'system:' + saved;
+  } else {
+    voiceSel.value = '';
+  }
+
+  const sysAll = availableVoices();
+  const sysLangs = [...new Set(sysAll.map(v=>(v.lang||'').split(/[-_]/)[0].toLowerCase()).filter(Boolean))];
+  const voiceLangName = LANGUAGES.find(x=>x.code===code)?.name || code;
+  const voiceLangPrefix = langPrefix(code);
+  if(engine === 'system'){
+    const where = isSamsungDevice()
+      ? 'Install or enable languages in Samsung Settings → Speakers and audio → Text-to-speech (or Speech services).'
+      : (isAndroid()
+        ? 'Install languages in Android Settings → Accessibility → Text-to-speech output.'
+        : (isWindowsDesktop()
+          ? 'Windows: Settings → Time & language → Speech → Manage voices → Add voices (not just keyboard/display language). Then fully quit and reopen the browser.'
+          : 'Install voices in your device speech settings.'));
+    if(!systemVoices.length && !sysLangs.includes(voiceLangPrefix)){
+      const restartHint = isWindowsDesktop()
+        ? ' If you just installed ' + voiceLangName + ' in Windows Speech settings, close ALL Chrome/Edge windows completely, reopen this page, then click Reload device voices.'
+        : '';
+      voiceHelp.textContent = 'No ' + voiceLangName + ' voice visible to this browser yet. Browser sees: ' + (sysLangs.join(', ') || 'none') + '.' + restartHint + ' ' + where;
+    } else {
+      voiceHelp.textContent = 'Using ' + systemTtsLabel() + ' (usually free/offline). Languages exposed to this browser: ' + (sysLangs.join(', ') || 'none yet') + '. ' + where;
+    }
+  } else if(googleVoicesError){
+    voiceHelp.textContent = googleVoicesError + ' If the key is restricted, allow Cloud Translation API and Cloud Text-to-Speech API. Or switch Speech engine to ' + systemTtsLabel() + '.';
+  } else if(getApiKey() && Array.isArray(googleVoicesCache) && googleVoicesCache.length){
+    voiceHelp.textContent = 'Using Google Cloud Text-to-Speech (' + googleVoicesCache.length + ' voices). Billed to your Google Cloud account.';
+  } else if(!getApiKey()){
+    voiceHelp.textContent = 'Google Cloud voices need an optional API key. Switch Speech engine to ' + systemTtsLabel() + ' to play audio without a key.';
+  } else if(googleVoicesCache && !googleVoicesCache.length && !googleVoicesError){
+    voiceHelp.textContent = 'No Google voices returned. Check Cloud Text-to-Speech is enabled, or switch to ' + systemTtsLabel() + '.';
+  } else {
+    voiceHelp.textContent = 'Loading Google Cloud voices…';
+  }
+}
+
+function reloadDeviceVoices(){
+  if(!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  speechSynthesis.getVoices();
+}
+
+async function reloadDeviceVoicesAsync(force){
+  if(!('speechSynthesis' in window)) return;
+  reloadDeviceVoices();
+  if(!speechSynthesis.getVoices().length){
+    await new Promise(resolve=>{
+      let settled = false;
+      const done = ()=>{
+        if(settled) return;
+        settled = true;
+        resolve();
+      };
+      speechSynthesis.onvoiceschanged = done;
+      try{
+        const u = new SpeechSynthesisUtterance(' ');
+        u.volume = 0;
+        speechSynthesis.speak(u);
+        speechSynthesis.cancel();
+      }catch(e){}
+      setTimeout(done, 600);
+    });
+  }
+  if(force){
+    await new Promise(r=>setTimeout(r, 300));
+    speechSynthesis.getVoices();
+  }
+}
+
+function updateReloadVoicesBtnLabel(){
+  if(!reloadVoicesBtn) return;
+  reloadVoicesBtn.textContent = getTtsEngine() === 'system' ? 'Reload device voices' : 'Reload Google voices';
+}
+
+async function refreshVoiceOptionsAsync(forceReload){
+  if(getTtsEngine() === 'google') await loadGoogleVoices(!!forceReload);
+  else await reloadDeviceVoicesAsync(!!forceReload);
+  updateReloadVoicesBtnLabel();
+  refreshVoiceOptions();
+}
+
+function syncVoiceSettingsUI(){
+  applyPlatformUi();
+  audioOutToggle.checked = getAudioOut();
+  const rate = getSpeechRate();
+  speechRateEl.value = String(rate);
+  speechRateValue.textContent = rate.toFixed(1) + '×';
+  ttsEngineSel.value = getTtsEngine();
+  audioSourceSel.value = getAudioSource();
+  if(speechInputSel) speechInputSel.value = getSpeechInputMode();
+  if(contextPauseSel) contextPauseSel.value = String(getContextPauseMs());
+  updateReloadVoicesBtnLabel();
+  refreshVoiceOptionsAsync(false);
+  refreshAudioDevices();
+}
+
+async function applyOutputDevice(audioEl){
+  const sinkId = getAudioOutputId();
+  if(!audioEl || !sinkId || typeof audioEl.setSinkId !== 'function') return;
+  try{ await audioEl.setSinkId(sinkId); }
+  catch(err){ console.warn('setSinkId failed', err); }
+}
+
+async function ensureMicPermission(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({ audio:true });
+    stream.getTracks().forEach(t=>t.stop());
+  }catch(e){ /* permission UI will show later */ }
+}
+
+async function refreshAudioDevices(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices){
+    audioDeviceHelp.textContent = 'This browser cannot list audio devices.';
+    return;
+  }
+  await ensureMicPermission();
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const inputs = devices.filter(d=>d.kind === 'audioinput');
+  const outputs = devices.filter(d=>d.kind === 'audiooutput');
+
+  const savedIn = getAudioInputId();
+  const savedOut = getAudioOutputId();
+  audioInputSel.innerHTML = '';
+  const defIn = document.createElement('option');
+  defIn.value = '';
+  defIn.textContent = 'System default microphone';
+  audioInputSel.appendChild(defIn);
+  inputs.forEach(d=>{
+    const o = document.createElement('option');
+    o.value = d.deviceId;
+    o.textContent = d.label || ('Microphone ' + d.deviceId.slice(0,6));
+    audioInputSel.appendChild(o);
+  });
+  audioInputSel.value = savedIn && [...audioInputSel.options].some(o=>o.value===savedIn) ? savedIn : '';
+
+  audioOutputSel.innerHTML = '';
+  const defOut = document.createElement('option');
+  defOut.value = '';
+  defOut.textContent = 'System default speaker';
+  audioOutputSel.appendChild(defOut);
+  outputs.forEach(d=>{
+    const o = document.createElement('option');
+    o.value = d.deviceId;
+    o.textContent = d.label || ('Speaker ' + d.deviceId.slice(0,6));
+    audioOutputSel.appendChild(o);
+  });
+  audioOutputSel.value = savedOut && [...audioOutputSel.options].some(o=>o.value===savedOut) ? savedOut : '';
+
+  const canSink = supportsOutputRouting();
+  if(speechInputSel) speechInputSel.value = getSpeechInputMode();
+  if(fieldSpeechInput) fieldSpeechInput.hidden = getAudioSource() === 'tab';
+  if(isMobileDevice()){
+    audioDeviceHelp.textContent = 'On phones and tablets, microphone speech uses the browser. If it shows a network error, switch Speech input to This device. Playback uses installed system voices.';
+  } else if(getAudioSource() === 'tab'){
+    audioDeviceHelp.textContent = 'Tab/system mode: tap the mic, pick a Chrome tab (or screen), and turn on “Share tab audio”. Speech is recognized on this device. The first run downloads a free model.';
+  } else if(!canSink){
+    audioDeviceHelp.textContent = 'Microphone mode uses browser speech recognition. Output device routing is limited in this browser, so playback uses the system default speaker.';
+  } else {
+    audioDeviceHelp.textContent = 'If browser speech shows a network error, switch Speech input to This device. For YouTube, use Listen from → Tab / system audio.';
+  }
+  audioInputSel.disabled = getAudioSource() === 'tab';
+  audioOutputSel.disabled = !canSink;
+  updateIdleStatus();
+}
+
+audioSourceSel.addEventListener('change', ()=>{
+  setAudioSource(audioSourceSel.value);
+  if(isListening){ stopListening(); }
+  refreshAudioDevices();
+  updateIdleStatus();
+});
+if(speechInputSel){
+  speechInputSel.addEventListener('change', ()=>{
+    const wanted = speechInputSel.value;
+    setSpeechInputMode(wanted);
+    speechInputSel.value = getSpeechInputMode();
+    if(wanted === 'google' && speechInputSel.value !== 'google'){
+      addErrorLine('Google speech input needs an optional API key. Using the free speech path instead.');
+    }
+    if(isListening) restartRecognition();
+  });
+}
+if(contextPauseSel){
+  contextPauseSel.addEventListener('change', ()=>{
+    setContextPauseMs(parseInt(contextPauseSel.value, 10));
+    if(pendingSpeech) scheduleSpeechFlushCheck();
+  });
+}
+audioInputSel.addEventListener('change', ()=> setAudioInputId(audioInputSel.value));
+audioOutputSel.addEventListener('change', ()=> setAudioOutputId(audioOutputSel.value));
+
+if(navigator.mediaDevices && navigator.mediaDevices.addEventListener){
+  navigator.mediaDevices.addEventListener('devicechange', ()=>{ refreshAudioDevices(); });
+}
+
+
+function stopSpeech(){
+  ttsPlaying = false;
+  if('speechSynthesis' in window) speechSynthesis.cancel();
+  if(ttsAudio){
+    try{ ttsAudio.pause(); }catch(e){}
+    ttsAudio = null;
+  }
+}
+
+audioOutToggle.addEventListener('change', ()=>{
+  setAudioOut(audioOutToggle.checked);
+  stopSpeech();
+});
+
+speechRateEl.addEventListener('input', ()=>{
+  const rate = parseFloat(speechRateEl.value);
+  speechRateValue.textContent = rate.toFixed(1) + '×';
+  setSpeechRate(rate);
+});
+
+ttsEngineSel.addEventListener('change', ()=>{
+  const wantedEngine = ttsEngineSel.value;
+  setTtsEngine(wantedEngine);
+  ttsEngineSel.value = getTtsEngine();
+  if(wantedEngine === 'google' && ttsEngineSel.value !== 'google'){
+    addErrorLine('Google voices need an optional API key. Using this device’s voices instead.');
+  }
+  stopSpeech();
+  updateReloadVoicesBtnLabel();
+  refreshVoiceOptionsAsync(true);
+});
+
+voiceLangSel.addEventListener('change', ()=>refreshVoiceOptionsAsync(false));
+voiceSel.addEventListener('change', ()=>{
+  setVoiceForLang(voiceLangSel.value, voiceSel.value);
+});
+
+/* ---------- Usage tracking (estimate) ---------- */
+function monthKey(){
+  const d = new Date();
+  return 'gt_usage_' + d.getFullYear() + '-' + (d.getMonth()+1);
+}
+function addUsage(chars){
+  const k = monthKey();
+  const val = parseInt(localStorage.getItem(k) || '0', 10) + chars;
+  localStorage.setItem(k, val);
+  updateUsageDisplay();
+}
+function updateUsageDisplay(){
+  const val = parseInt(localStorage.getItem(monthKey()) || '0', 10);
+  usageCountEl.textContent = val.toLocaleString();
+}
+
+/* ---------- Transcript rendering ---------- */
+function restoreEmptyState(){
+  if(!transcript.querySelector('#emptyState')){
+    const el = document.createElement('div');
+    el.className = 'empty-state';
+    el.id = 'emptyState';
+    el.textContent = 'Tap the mic and start speaking. Your words appear on the left, the translation on the right.';
+    transcript.appendChild(el);
+  }
+}
+
+function clearEmptyState(){
+  const el = document.getElementById('emptyState');
+  if(el) el.remove();
+}
+
+function clearAndResetTranscript(){
+  stopSpeech();
+  clearPendingSourceDisplay();
+  setInterim('');
+  transcript.innerHTML = '';
+  pendingTurnEl = null;
+  restoreEmptyState();
+  if(isListening) statusEl.textContent = 'Listening…';
+  else updateIdleStatus();
+}
+
+clearTranscriptBtn.addEventListener('click', clearAndResetTranscript);
+
+function addOriginalLine(text){
+  clearEmptyState();
+  const turn = document.createElement('div');
+  turn.className='turn';
+  const line = document.createElement('div');
+  line.className='line original';
+  line.textContent = text;
+  turn.appendChild(line);
+  transcript.appendChild(turn);
+  transcript.scrollTop = transcript.scrollHeight;
+  return turn;
+}
+
+function addTranslatedLine(turn, text, locale){
+  const line = document.createElement('div');
+  line.className='line translated';
+  const span = document.createElement('span');
+  span.textContent = text;
+  const replay = document.createElement('button');
+  replay.className='replay';
+  replay.setAttribute('aria-label','Play translation');
+  replay.textContent='🔊';
+  replay.addEventListener('click', ()=>speak(text, locale, true));
+  line.appendChild(span);
+  line.appendChild(replay);
+  turn.appendChild(line);
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
+function addErrorLine(text){
+  clearEmptyState();
+  const line = document.createElement('div');
+  line.className='line error';
+  line.textContent = text;
+  transcript.appendChild(line);
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
+let interimEl = null;
+let pendingTurnEl = null;
+
+function mergeSttText(existing, piece){
+  if(!existing) return piece;
+  if(piece.startsWith(existing)) return piece;
+  if(existing.includes(piece)) return existing;
+  return existing + ' ' + piece;
+}
+
+function updatePendingSourceDisplay(text){
+  const t = String(text || '').trim();
+  if(!t){
+    clearPendingSourceDisplay();
+    return;
+  }
+  clearEmptyState();
+  if(!pendingTurnEl){
+    pendingTurnEl = document.createElement('div');
+    pendingTurnEl.className = 'turn pending-turn';
+    const line = document.createElement('div');
+    line.className = 'line original pending';
+    pendingTurnEl.appendChild(line);
+    transcript.appendChild(pendingTurnEl);
+  }
+  pendingTurnEl.querySelector('.line.original').textContent = t;
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
+function clearPendingSourceDisplay(){
+  if(pendingTurnEl){
+    pendingTurnEl.remove();
+    pendingTurnEl = null;
+  }
+}
+
+function setInterim(text){
+  if(!text){ if(interimEl){interimEl.remove(); interimEl=null;} return; }
+  if(!interimEl){
+    interimEl = document.createElement('div');
+    interimEl.className='interim';
+    const span = document.createElement('span');
+    span.className='interim-text';
+    const clearBtn = document.createElement('button');
+    clearBtn.className='interim-clear';
+    clearBtn.setAttribute('aria-label','Clear pending text');
+    clearBtn.textContent='✕';
+    clearBtn.addEventListener('click', clearPendingText);
+    interimEl.appendChild(span);
+    interimEl.appendChild(clearBtn);
+    transcript.appendChild(interimEl);
+  }
+  interimEl.querySelector('.interim-text').textContent = text;
+  transcript.scrollTop = transcript.scrollHeight;
+}
+
+function clearPendingText(){
+  clearPendingSpeech();
+  clearPendingSourceDisplay();
+  setInterim('');
+  // Restarting drops the recognizer's own audio buffer, not just the on-screen text,
+  // so the discarded speech can't still surface as a final result afterward.
+  if(isListening) restartRecognition();
+}
+
+/* ---------- Translation ---------- */
+const ONDEVICE_TRANSLATE_LANGS = new Set(['en','es','fr','de','it','pt','zh','ja','ko','ar','hi','id','vi','th']);
+const MYMEMORY_LANG = {
+  en:'en', es:'es', fr:'fr', de:'de', it:'it', pt:'pt', zh:'zh-CN', ja:'ja', ko:'ko',
+  ar:'ar', hi:'hi', id:'id', vi:'vi', km:'km', lo:'lo', th:'th'
+};
+let translatorCache = { key:'', translator:null };
+let translatorCreatePromise = null;
+let onDeviceTranslatorBlocked = false;
+let transformersModulePromise = null;
+const translationPipes = {};
+const OPUS_MODELS = {
+  'en-es':'Xenova/opus-mt-en-es',
+  'en-fr':'Xenova/opus-mt-en-fr',
+  'en-de':'Xenova/opus-mt-en-de',
+  'en-it':'Xenova/opus-mt-en-it',
+  'en-zh':'Xenova/opus-mt-en-zh',
+  'en-ja':'Xenova/opus-mt-en-jap',
+  'en-ar':'Xenova/opus-mt-en-ar',
+  'en-hi':'Xenova/opus-mt-en-hi',
+  'en-id':'Xenova/opus-mt-en-id',
+  'en-vi':'Xenova/opus-mt-en-vi',
+  'es-en':'Xenova/opus-mt-es-en',
+  'fr-en':'Xenova/opus-mt-fr-en',
+  'de-en':'Xenova/opus-mt-de-en',
+  'it-en':'Xenova/opus-mt-it-en',
+  'zh-en':'Xenova/opus-mt-zh-en',
+  'ja-en':'Xenova/opus-mt-ja-en',
+  'ko-en':'Xenova/opus-mt-ko-en',
+  'ar-en':'Xenova/opus-mt-ar-en',
+  'hi-en':'Xenova/opus-mt-hi-en',
+  'id-en':'Xenova/opus-mt-id-en',
+  'vi-en':'Xenova/opus-mt-vi-en',
+  'th-en':'Xenova/opus-mt-th-en'
+};
+const MUL_TOKEN = {
+  es:'spa', fr:'fra', de:'deu', it:'ita', pt:'por', zh:'zho', ja:'jpn', ko:'kor',
+  ar:'ara', hi:'hin', id:'ind', vi:'vie', km:'khm', lo:'lao', th:'tha'
+};
+
+function decodeHtml(text){
+  const el = document.createElement('textarea');
+  el.innerHTML = String(text || '');
+  return el.value;
+}
+
+function utf8Length(text){
+  return new TextEncoder().encode(String(text || '')).length;
+}
+
+function splitByUtf8Bytes(text, maxBytes){
+  const encoder = new TextEncoder();
+  const chunks = [];
+  let current = '';
+  const parts = String(text || '').split(/(\s+)/);
+  const pushCurrent = ()=>{
+    if(current.trim()) chunks.push(current.trim());
+    current = '';
+  };
+  for(const part of parts){
+    const next = current + part;
+    if(encoder.encode(next).length <= maxBytes){
+      current = next;
+      continue;
+    }
+    pushCurrent();
+    if(encoder.encode(part).length <= maxBytes){
+      current = part;
+      continue;
+    }
+    let buf = '';
+    for(const ch of part){
+      if(encoder.encode(buf + ch).length > maxBytes){
+        if(buf) chunks.push(buf);
+        buf = ch;
+      } else {
+        buf += ch;
+      }
+    }
+    current = buf;
+  }
+  pushCurrent();
+  return chunks.length ? chunks : [String(text || '').trim()].filter(Boolean);
+}
+
+function canUseOnDeviceTranslator(source, target){
+  return !onDeviceTranslatorBlocked && ('Translator' in self) && ONDEVICE_TRANSLATE_LANGS.has(source) && ONDEVICE_TRANSLATE_LANGS.has(target) && source !== target;
+}
+function withTimeout(promise, ms, label){
+  let timer = null;
+  return Promise.race([
+    Promise.resolve(promise).finally(()=>{ if(timer) clearTimeout(timer); }),
+    new Promise((_, reject)=>{
+      timer = setTimeout(()=>reject(new Error(label)), ms);
+    })
+  ]);
+}
+function usableTranslation(text){
+  const value = String(text || '').trim();
+  if(!value) return false;
+  if(/^[\s*._\-…·•]+$/.test(value)) return false;
+  const dots = (value.match(/\./g) || []).length;
+  if(dots > 12 && value.replace(/[.\s]/g, '').length < 3) return false;
+  return true;
+}
+function loadTransformers(){
+  if(!transformersModulePromise){
+    transformersModulePromise = import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/+esm')
+      .catch(err=>{
+        transformersModulePromise = null;
+        throw err;
+      });
+  }
+  return transformersModulePromise;
+}
+async function getTranslationPipe(modelId){
+  if(translationPipes[modelId]) return translationPipes[modelId];
+  const mod = await loadTransformers();
+  statusEl.textContent = 'Downloading translation model…';
+  translationPipes[modelId] = mod.pipeline('translation', modelId, {
+    progress_callback(info){
+      if(info && info.status === 'progress' && Number.isFinite(info.progress)){
+        statusEl.textContent = 'Downloading translation model… ' + Math.round(info.progress) + '%';
+      }
+    }
+  }).catch(err=>{
+    delete translationPipes[modelId];
+    throw err;
+  });
+  return translationPipes[modelId];
+}
+async function runOpus(modelId, text){
+  const pipe = await getTranslationPipe(modelId);
+  const output = await pipe(text);
+  const translated = output && output[0] && output[0].translation_text ? String(output[0].translation_text).trim() : '';
+  if(!usableTranslation(translated)) throw new Error('Local translation model returned no usable text');
+  return translated;
+}
+async function translateWithLocalModels(text, source, target){
+  if(source === target) return text;
+  const direct = OPUS_MODELS[source + '-' + target];
+  if(direct){
+    try{ return await runOpus(direct, text); }
+    catch(err){ /* try the multilingual models next */ }
+  }
+  if(source === 'en' && MUL_TOKEN[target]){
+    return runOpus('Xenova/opus-mt-en-mul', '>>' + MUL_TOKEN[target] + '<< ' + text);
+  }
+  if(target === 'en'){
+    return runOpus('Xenova/opus-mt-mul-en', text);
+  }
+  const pivot = source === 'en' ? text : await translateWithLocalModels(text, source, 'en');
+  return translateWithLocalModels(pivot, 'en', target);
+}
+
+function beginTranslatorPrepare(){
+  const source = sourceSel.value;
+  const target = targetSel.value;
+  const key = source + '>' + target;
+  if(translatorCache.key === key && translatorCache.translator) return Promise.resolve(translatorCache.translator);
+  if(!canUseOnDeviceTranslator(source, target)) return Promise.resolve(null);
+  if(translatorCreatePromise && translatorCreatePromise.key === key) return translatorCreatePromise.promise;
+  const promise = Translator.create({
+    sourceLanguage: source,
+    targetLanguage: target,
+    monitor(m){
+      m.addEventListener('downloadprogress', (e)=>{
+        const pct = Math.round(((e && e.loaded) || 0) * 100);
+        if(!isListening) statusEl.textContent = 'Downloading translator… ' + pct + '%';
+      });
+    }
+  }).then(translator=>{
+    translatorCache = { key, translator };
+    return translator;
+  }).catch(()=>null);
+  translatorCreatePromise = { key, promise };
+  return promise;
+}
+
+async function translateWithOnDevice(text, source, target){
+  if(source === target) return text;
+  let translator = null;
+  if(translatorCache.key === source + '>' + target) translator = translatorCache.translator;
+  if(!translator){
+    try{
+      translator = await withTimeout(beginTranslatorPrepare(), 8000, 'On-device translator timed out');
+    }catch(err){
+      onDeviceTranslatorBlocked = true;
+      throw err;
+    }
+  }
+  if(!translator) throw new Error('On-device translator unavailable');
+  let translated = '';
+  if(translator.inputQuota && translator.measureInputUsage){
+    const usage = await translator.measureInputUsage(text);
+    if(usage > translator.inputQuota){
+      const pieces = splitByUtf8Bytes(text, 400);
+      const out = [];
+      for(const piece of pieces) out.push(await withTimeout(translator.translate(piece), 8000, 'On-device translation timed out'));
+      translated = out.join(' ');
+    }
+  }
+  if(!translated) translated = await withTimeout(translator.translate(text), 8000, 'On-device translation timed out');
+  if(!usableTranslation(translated)) throw new Error('On-device translator returned no usable text');
+  return translated;
+}
+
+async function translateWithMyMemory(text, source, target){
+  if(source === target) return text;
+  const from = MYMEMORY_LANG[source] || source;
+  const to = MYMEMORY_LANG[target] || target;
+  const pieces = utf8Length(text) > 450 ? splitByUtf8Bytes(text, 450) : [text];
+  const out = [];
+  for(const piece of pieces){
+    const params = new URLSearchParams({ q: piece, langpair: from + '|' + to });
+    const res = await fetch('https://api.mymemory.translated.net/get?' + params.toString());
+    const data = await res.json().catch(()=>null);
+    const translated = data && data.responseData && data.responseData.translatedText ? String(data.responseData.translatedText) : '';
+    if(!res.ok || !data || Number(data.responseStatus) !== 200 || (data.quotaFinished === true) || /MYMEMORY WARNING/i.test(translated)){
+      const detail = (data && (data.responseDetails || translated)) || ('HTTP ' + res.status);
+      throw new Error(detail);
+    }
+    out.push(decodeHtml(translated));
+  }
+  return out.join(' ');
+}
+
+async function translateWithGoogle(text, source, target){
+  const key = getApiKey();
+  if(!key) throw new Error('No Google API key');
+  const res = await fetch('https://translation.googleapis.com/language/translate/v2?key=' + encodeURIComponent(key), {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ q:text, source, target, format:'text' })
+  });
+  const data = await res.json();
+  if(!res.ok){
+    const msg = (data && data.error && data.error.message) ? data.error.message : ('Request failed (' + res.status + ')');
+    throw new Error(explainGoogleApiError(msg, res.status));
+  }
+  return decodeHtml(data.data.translations[0].translatedText);
+}
+
+async function translateFreeText(text){
+  const source = sourceSel.value;
+  const target = targetSel.value;
+  const errors = [];
+  if(canUseOnDeviceTranslator(source, target)){
+    try{
+      const translated = await translateWithOnDevice(text, source, target);
+      if(usableTranslation(translated)) return translated;
+    }catch(err){
+      onDeviceTranslatorBlocked = true;
+      errors.push(err && err.message ? err.message : 'on-device translator failed');
+    }
+  }
+  try{
+    const translated = await translateWithLocalModels(text, source, target);
+    if(usableTranslation(translated)) return translated;
+    errors.push('Local translation model returned no usable text');
+  }catch(err){ errors.push(err && err.message ? err.message : 'Local translation model failed'); }
+  try{
+    const translated = await translateWithMyMemory(text, source, target);
+    if(usableTranslation(translated)) return translated;
+  }
+  catch(err){ errors.push(err && err.message ? err.message : 'MyMemory failed'); }
+  if(getApiKey()){
+    try{ return await translateWithGoogle(text, source, target); }
+    catch(err){ errors.push(err && err.message ? err.message : 'Google translation failed'); }
+  }
+  throw new Error(errors.filter(Boolean).join(' · ') || 'Translation failed');
+}
+
+async function translateText(text){
+  return translateTextForTurn(addOriginalLine(text), text);
+}
+
+async function translateTextForTurn(turn, text){
+  try{
+    const translated = await translateFreeText(text);
+    addTranslatedLine(turn, translated, localeFor(targetSel.value));
+    addUsage(text.length);
+    speak(translated, localeFor(targetSel.value));
+  }catch(err){
+    const msg = err && err.message ? err.message : 'Translation failed';
+    addErrorLine('Translation error: ' + msg);
+  }
+}
+
+/* ---------- Text to speech ---------- */
+function resolveVoiceChoice(locale){
+  const code = langPrefix(locale);
+  const engine = getTtsEngine();
+  const saved = getVoiceMap()[code] || '';
+  const googleVoices = voicesForLangGoogle(code);
+  const systemVoices = voicesForLangSystem(code);
+
+  if(engine === 'google'){
+    if(saved.startsWith('gcloud:')){
+      const name = saved.slice('gcloud:'.length);
+      const v = googleVoices.find(x=>x.name === name);
+      if(v) return { kind:'gcloud', voice:v };
+    }
+    if(googleVoices.length){
+      const preferred = googleVoices.find(v=>/Neural2|Wavenet|Studio/i.test(v.name))
+        || googleVoices.find(v=>/Standard/i.test(v.name))
+        || googleVoices[0];
+      return { kind:'gcloud', voice:preferred };
+    }
+    return null;
+  }
+
+  // Windows / system engine
+  if(saved.startsWith('system:')){
+    const uri = saved.slice('system:'.length);
+    const v = availableVoices().find(x=>x.voiceURI === uri);
+    if(v) return { kind:'system', voice:v };
+  }
+  if(saved && !saved.includes(':')){
+    const v = availableVoices().find(x=>x.voiceURI === saved);
+    if(v) return { kind:'system', voice:v };
+  }
+  const pool = systemVoices.length ? systemVoices : availableVoices();
+  if(pool.length){
+    const localeLower = String(locale).toLowerCase();
+    const match = pool.find(v=>(v.lang||'').toLowerCase().replace('_','-')===localeLower)
+      || pool[0];
+    return { kind:'system', voice:match };
+  }
+  return null;
+}
+
+async function speakGoogle(text, locale, voice){
+  const key = getApiKey();
+  if(!key) throw new Error(apiKeyRequiredError('Google Cloud Text-to-Speech'));
+  const languageCode = (voice.languageCodes && voice.languageCodes[0]) || locale;
+  const res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(key), {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      input:{ text },
+      voice:{ languageCode, name: voice.name },
+      audioConfig:{ audioEncoding:'MP3', speakingRate: getSpeechRate() }
+    })
+  });
+  const data = await res.json();
+  if(!res.ok){
+    const msg = (data && data.error && data.error.message) ? data.error.message : ('HTTP ' + res.status);
+    throw new Error(msg);
+  }
+  if(!data.audioContent) throw new Error('No audio returned');
+  stopSpeech();
+  ttsAudio = new Audio('data:audio/mp3;base64,' + data.audioContent);
+  ttsAudio.onended = ()=>{ ttsPlaying = false; };
+  ttsAudio.onerror = ()=>{ ttsPlaying = false; };
+  await applyOutputDevice(ttsAudio);
+  ttsPlaying = true;
+  await ttsAudio.play();
+}
+
+function speakSystem(text, locale, voice){
+  if(!('speechSynthesis' in window)) return;
+  const utter = new SpeechSynthesisUtterance(text);
+  utter.lang = locale;
+  utter.rate = getSpeechRate();
+  if(voice) utter.voice = voice;
+  utter.onend = ()=>{ ttsPlaying = false; };
+  utter.onerror = ()=>{
+    ttsPlaying = false;
+    addErrorLine('Text-to-speech playback failed for this language on this device.');
+  };
+  ttsPlaying = true;
+  speechSynthesis.speak(utter);
+}
+
+async function speak(text, locale, force){
+  if(!force && !getAudioOut()) return;
+  stopSpeech();
+  const engine = getTtsEngine();
+  if(engine === 'google' && !Array.isArray(googleVoicesCache) && getApiKey()){
+    await loadGoogleVoices(false);
+  }
+  const choice = resolveVoiceChoice(locale);
+  if(!choice){
+    if(engine === 'google'){
+      addErrorLine('No Google voice for this language. Check the optional API key, or switch Speech engine to ' + systemTtsLabel() + '.');
+      return;
+    }
+    if(supportsSystemTts()){
+      speakSystem(text, locale, null);
+      return;
+    }
+    addErrorLine('No on-device voice for this language yet. On Samsung: Settings → Speakers and audio → Text-to-speech, install the language, then reopen Live Translation.');
+    return;
+  }
+  try{
+    if(choice.kind === 'gcloud'){
+      await speakGoogle(text, locale, choice.voice);
+    } else {
+      speakSystem(text, locale, choice.voice);
+    }
+  }catch(err){
+    addErrorLine('Text-to-speech error: ' + (err && err.message ? err.message : 'playback failed'));
+  }
+}
+if('speechSynthesis' in window){
+  speechSynthesis.onvoiceschanged = ()=>{ refreshVoiceOptions(); };
+}
+
+/* ---------- Speech recognition ---------- */
+const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+let isListening = false;
+let usingCloudMic = false;
+let recNetworkRetries = 0;
+let recRestartTimer = null;
+let captureStream = null;
+let captureRecorder = null;
+let captureChunkBusy = false;
+let captureChunkTimer = null;
+let captureChunkMs = 3000;
+const STT_CHUNK_MS = 2500; // Shorter slices so source text appears sooner while speaking
+const MAX_PENDING_CHARS = 1200;
+const MAX_PENDING_MS = 60000;
+const VAD_RMS_THRESHOLD = 7;
+let pendingSpeech = '';
+let pendingSpeechStarted = 0;
+let speechFlushCheckTimer = null;
+let lastVoiceActivityAt = 0;
+let silenceMonitor = null;
+let ttsPlaying = false;
+let continuousRecordGen = 0;
+
+function markVoiceActivity(){
+  lastVoiceActivityAt = Date.now();
+  scheduleSpeechFlushCheck();
+}
+
+function scheduleSpeechFlushCheck(){
+  clearTimeout(speechFlushCheckTimer);
+  speechFlushCheckTimer = setTimeout(tryFlushOnSilence, 150);
+}
+
+function tryFlushOnSilence(){
+  speechFlushCheckTimer = null;
+  if(!isListening) return;
+  const text = pendingSpeech.trim();
+  if(!text) return;
+  const pauseMs = getContextPauseMs();
+  const silentFor = Date.now() - lastVoiceActivityAt;
+  if(pendingSpeech.length >= MAX_PENDING_CHARS || Date.now() - pendingSpeechStarted >= MAX_PENDING_MS){
+    flushPendingSpeech();
+    return;
+  }
+  if(silentFor >= pauseMs){
+    flushPendingSpeech();
+    return;
+  }
+  speechFlushCheckTimer = setTimeout(tryFlushOnSilence, Math.min(200, pauseMs - silentFor + 40));
+}
+
+function attachSilenceMonitor(stream){
+  releaseSilenceMonitor();
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if(!AudioCtx || !stream || !stream.getAudioTracks().length) return;
+  const ctx = new AudioCtx();
+  const source = ctx.createMediaStreamSource(stream);
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  source.connect(analyser);
+  const samples = new Uint8Array(analyser.fftSize);
+  let rafId = 0;
+  let alive = true;
+  function tick(){
+    if(!alive) return;
+    analyser.getByteTimeDomainData(samples);
+    let sum = 0;
+    for(let i = 0; i < samples.length; i++){
+      const v = samples[i] - 128;
+      sum += v * v;
+    }
+    if(Math.sqrt(sum / samples.length) > VAD_RMS_THRESHOLD) markVoiceActivity();
+    rafId = requestAnimationFrame(tick);
+  }
+  lastVoiceActivityAt = Date.now();
+  rafId = requestAnimationFrame(tick);
+  silenceMonitor = {
+    stop(){
+      alive = false;
+      if(rafId) cancelAnimationFrame(rafId);
+      source.disconnect();
+      ctx.close().catch(()=>{});
+    }
+  };
+}
+
+function releaseSilenceMonitor(){
+  if(silenceMonitor){
+    silenceMonitor.stop();
+    silenceMonitor = null;
+  }
+}
+
+function queueSpeechForTranslate(text){
+  const piece = text.trim();
+  if(!piece) return;
+  markVoiceActivity();
+  pendingSpeech = mergeSttText(pendingSpeech, piece);
+  if(!pendingSpeechStarted) pendingSpeechStarted = Date.now();
+  updatePendingSourceDisplay(pendingSpeech);
+  setInterim('');
+  scheduleSpeechFlushCheck();
+}
+
+function flushPendingSpeech(){
+  clearTimeout(speechFlushCheckTimer);
+  speechFlushCheckTimer = null;
+  const text = pendingSpeech.trim();
+  pendingSpeech = '';
+  pendingSpeechStarted = 0;
+  if(text){
+    let turn;
+    if(pendingTurnEl){
+      pendingTurnEl.querySelector('.line.original').classList.remove('pending');
+      pendingTurnEl.classList.remove('pending-turn');
+      turn = pendingTurnEl;
+      pendingTurnEl = null;
+    } else {
+      turn = addOriginalLine(text);
+    }
+    setInterim('');
+    translateTextForTurn(turn, text);
+  } else {
+    clearPendingSourceDisplay();
+  }
+}
+
+function clearPendingSpeech(){
+  pendingSpeech = '';
+  pendingSpeechStarted = 0;
+  clearTimeout(speechFlushCheckTimer);
+  speechFlushCheckTimer = null;
+}
+
+function isTtsPlaying(){
+  if(ttsPlaying) return true;
+  if(ttsAudio && !ttsAudio.paused && !ttsAudio.ended) return true;
+  if('speechSynthesis' in window && speechSynthesis.speaking) return true;
+  return false;
+}
+
+function sleep(ms){
+  return new Promise(resolve=>setTimeout(resolve, ms));
+}
+
+function buildRecognition(){
+  const r = new SpeechRecognitionCtor();
+  r.continuous = true;
+  r.interimResults = true;
+  r.lang = localeFor(sourceSel.value);
+  r.onresult = (event)=>{
+    recNetworkRetries = 0;
+    markVoiceActivity();
+    let interim = '';
+    for(let i=event.resultIndex; i<event.results.length; i++){
+      const res = event.results[i];
+      if(res.isFinal){
+        const text = res[0].transcript.trim();
+        if(text) queueSpeechForTranslate(text);
+      } else {
+        interim += res[0].transcript;
+      }
+    }
+    if(interim){
+      const live = mergeSttText(pendingSpeech, interim.trim());
+      updatePendingSourceDisplay(live);
+    } else if(pendingSpeech){
+      updatePendingSourceDisplay(pendingSpeech);
+    }
+    scheduleSpeechFlushCheck();
+  };
+  r.onerror = (event)=>{
+    if(event.error === 'not-allowed' || event.error === 'permission-denied'){
+      statusEl.textContent = 'Microphone permission denied. Enable it in browser settings.';
+      stopListening();
+    } else if(event.error === 'no-speech' || event.error === 'aborted'){
+      // benign
+    } else if(event.error === 'network'){
+      recNetworkRetries++;
+      if(recNetworkRetries >= 2){
+        statusEl.textContent = 'Browser speech unreachable — switching to this device’s speech model…';
+        setSpeechInputMode('local');
+        if(speechInputSel) speechInputSel.value = 'local';
+        stopBrowserRecognition();
+        startMicLocalListening();
+        return;
+      }
+      statusEl.textContent = 'Browser speech service unreachable (needs internet). Retrying…';
+    } else if(event.error === 'audio-capture'){
+      statusEl.textContent = 'Microphone busy or unavailable. Close other apps using the mic, then try again.';
+      stopListening();
+    } else {
+      statusEl.textContent = 'Recognition error: ' + event.error;
+    }
+  };
+  r.onend = ()=>{
+    if(!isListening || getAudioSource() !== 'mic' || usingCloudMic) return;
+    if(recRestartTimer) clearTimeout(recRestartTimer);
+    recRestartTimer = setTimeout(()=>{
+      if(!isListening || usingCloudMic) return;
+      try{ r.start(); }catch(e){ /* already starting */ }
+    }, recNetworkRetries > 0 ? 1200 : 250);
+  };
+  return r;
+}
+
+function stopBrowserRecognition(){
+  if(recRestartTimer){ clearTimeout(recRestartTimer); recRestartTimer = null; }
+  if(recognition){ try{ recognition.stop(); }catch(e){} recognition = null; }
+}
+
+function blobToBase64(blob){
+  return new Promise((resolve, reject)=>{
+    const reader = new FileReader();
+    reader.onloadend = ()=>{
+      const result = String(reader.result || '');
+      const base64 = result.includes(',') ? result.split(',')[1] : result;
+      resolve(base64);
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+
+function speechRecognitionConfig(){
+  const config = {
+    encoding:'WEBM_OPUS',
+    languageCode: localeFor(sourceSel.value),
+    enableAutomaticPunctuation:true,
+    model:'default'
+  };
+  // Tab/screen share audio is stereo WebM; mic is usually mono. Match the header or Google rejects the clip.
+  if(getAudioSource() === 'tab') config.audioChannelCount = 2;
+  return config;
+}
+
+async function recognizeCloudAudioRequest(content, config){
+  const key = getApiKey();
+  const res = await fetch('https://speech.googleapis.com/v1/speech:recognize?key=' + encodeURIComponent(key), {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ config, audio:{ content } })
+  });
+  const data = await res.json();
+  return { res, data };
+}
+
+const WHISPER_LANG = {
+  en:'english', es:'spanish', fr:'french', de:'german', it:'italian', pt:'portuguese',
+  zh:'chinese', ja:'japanese', ko:'korean', ar:'arabic', hi:'hindi', id:'indonesian',
+  vi:'vietnamese', km:'khmer', lo:'lao', th:'thai'
+};
+let whisperPipePromise = null;
+
+function loadWhisper(){
+  if(whisperPipePromise) return whisperPipePromise;
+  whisperPipePromise = loadTransformers()
+    .then(mod=>{
+      statusEl.textContent = 'Downloading speech model…';
+      return mod.pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
+        progress_callback(info){
+          if(info && info.status === 'progress' && Number.isFinite(info.progress)){
+            statusEl.textContent = 'Downloading speech model… ' + Math.round(info.progress) + '%';
+          }
+        }
+      });
+    })
+    .catch(err=>{
+      whisperPipePromise = null;
+      throw err;
+    });
+  return whisperPipePromise;
+}
+
+async function blobToMono16k(blob){
+  const arrayBuf = await blob.arrayBuffer();
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AudioCtx();
+  let decoded;
+  try{
+    decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+  } finally {
+    ctx.close().catch(()=>{});
+  }
+  const targetRate = 16000;
+  const frameCount = Math.max(1, Math.ceil(decoded.duration * targetRate));
+  const offline = new OfflineAudioContext(1, frameCount, targetRate);
+  const src = offline.createBufferSource();
+  src.buffer = decoded;
+  src.connect(offline.destination);
+  src.start();
+  const rendered = await offline.startRendering();
+  return rendered.getChannelData(0);
+}
+
+async function recognizeLocalAudio(blob){
+  const transcriber = await loadWhisper();
+  const audio = await blobToMono16k(blob);
+  const language = WHISPER_LANG[sourceSel.value];
+  const output = await transcriber(audio, language ? { language, task:'transcribe' } : { task:'transcribe' });
+  const text = output && output.text ? String(output.text).trim() : '';
+  if(/^[\[\(].*[\]\)]$/.test(text)) return '';
+  return text;
+}
+
+function shouldUseGoogleSpeech(){
+  return getSpeechInputMode() === 'google' && !!getApiKey();
+}
+
+async function recognizeCapturedAudio(blob){
+  if(shouldUseGoogleSpeech()) return recognizeCloudAudio(blob);
+  try{
+    return await recognizeLocalAudio(blob);
+  }catch(err){
+    if(getApiKey()) return recognizeCloudAudio(blob);
+    throw err;
+  }
+}
+
+async function recognizeCloudAudio(blob){
+  const key = getApiKey();
+  if(!key) throw new Error(apiKeyRequiredError('Google Speech-to-Text'));
+  const content = await blobToBase64(blob);
+  if(!content || content.length < 64) return '';
+  let config = speechRecognitionConfig();
+  let { res, data } = await recognizeCloudAudioRequest(content, config);
+  if(!res.ok){
+    let msg = (data && data.error && data.error.message) ? data.error.message : ('HTTP ' + res.status);
+    if(/audio_channel_count/i.test(msg)){
+      const alt = config.audioChannelCount === 2 ? 1 : 2;
+      config = { ...config, audioChannelCount: alt };
+      ({ res, data } = await recognizeCloudAudioRequest(content, config));
+      if(res.ok){
+        msg = '';
+      } else {
+        msg = (data && data.error && data.error.message) ? data.error.message : msg;
+      }
+    }
+    if(!res.ok){
+      if(/too long|longer than 1 min/i.test(msg)){
+        throw new Error('Speech clip too long for Google. Try refreshing the page or shortening the pause setting.');
+      }
+      throw new Error(msg);
+    }
+  }
+  const alts = (((data.results || [])[0] || {}).alternatives || [])[0];
+  return alts && alts.transcript ? String(alts.transcript).trim() : '';
+}
+
+function stopCapturePipeline(){
+  continuousRecordGen++;
+  releaseSilenceMonitor();
+  if(captureChunkTimer){ clearTimeout(captureChunkTimer); captureChunkTimer = null; }
+  if(captureRecorder){
+    try{ if(captureRecorder.state !== 'inactive') captureRecorder.stop(); }catch(e){}
+    captureRecorder = null;
+  }
+  if(captureStream){
+    captureStream.getTracks().forEach(t=>t.stop());
+    captureStream = null;
+  }
+  captureChunkBusy = false;
+  usingCloudMic = false;
+}
+
+async function processRecordedChunk(blob){
+  if(!isListening || !blob || blob.size < 800 || captureChunkBusy) return;
+  captureChunkBusy = true;
+  if(pendingSpeech) updatePendingSourceDisplay(pendingSpeech);
+  try{
+    const text = await recognizeCapturedAudio(blob);
+    if(text){
+      queueSpeechForTranslate(text);
+    } else if(pendingSpeech){
+      updatePendingSourceDisplay(pendingSpeech);
+    }
+  }catch(err){
+    if(pendingSpeech) updatePendingSourceDisplay(pendingSpeech);
+    const raw = err && err.message ? err.message : 'failed';
+    addErrorLine('Speech recognition error: ' + raw);
+  } finally {
+    captureChunkBusy = false;
+  }
+}
+
+async function openMicStream(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    throw new Error('Microphone not supported in this browser.');
+  }
+  const deviceId = getAudioInputId();
+  const constraints = deviceId
+    ? { audio:{ deviceId:{ exact: deviceId }, echoCancellation:true, noiseSuppression:true, autoGainControl:true } }
+    : { audio:{ echoCancellation:true, noiseSuppression:true, autoGainControl:true } };
+  try{
+    return await navigator.mediaDevices.getUserMedia(constraints);
+  }catch(err){
+    if(deviceId) return await navigator.mediaDevices.getUserMedia({ audio:true });
+    throw err;
+  }
+}
+
+function recordFixedChunk(mime, ms){
+  return new Promise(resolve=>{
+    if(!captureStream || !isListening){
+      resolve(null);
+      return;
+    }
+    const rec = new MediaRecorder(captureStream, { mimeType: mime, audioBitsPerSecond: 128000 });
+    rec.ondataavailable = (event)=>{ resolve(event.data || null); };
+    rec.onerror = ()=>{ resolve(null); };
+    try{
+      rec.start();
+      setTimeout(()=>{
+        if(rec.state === 'recording'){
+          try{ rec.stop(); }catch(e){ resolve(null); }
+        }
+      }, ms);
+    }catch(err){
+      resolve(null);
+    }
+  });
+}
+
+async function startContinuousCloudListening(stream, statusText){
+  const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+    ? 'audio/webm;codecs=opus'
+    : 'audio/webm';
+  captureStream = stream;
+  attachSilenceMonitor(stream);
+  usingCloudMic = true;
+  isListening = true;
+  micWrap.classList.add('listening');
+  statusEl.textContent = statusText;
+  lastVoiceActivityAt = Date.now();
+  captureStream.getAudioTracks().forEach(t=>{
+    t.addEventListener('ended', ()=>{ if(isListening) stopListening(); });
+  });
+
+  const gen = ++continuousRecordGen;
+  while(isListening && gen === continuousRecordGen){
+    while(isTtsPlaying() && isListening && gen === continuousRecordGen){
+      setInterim('Translation playing — mic paused so speakers are not re-transcribed');
+      await sleep(120);
+    }
+    if(!isListening || gen !== continuousRecordGen) break;
+    const blob = await recordFixedChunk(mime, STT_CHUNK_MS);
+    if(!isListening || gen !== continuousRecordGen) break;
+    if(blob) await processRecordedChunk(blob);
+  }
+}
+
+async function startTabListening(){
+  if(!supportsTabAudioCapture()){
+    statusEl.textContent = 'Tab/system audio capture needs a desktop Chrome or Edge browser.';
+    setAudioSource('mic');
+    applyPlatformUi();
+    updateIdleStatus();
+    return;
+  }
+  if(isEmbeddedBrowser()){
+    addErrorLine('Tab/system audio does not work inside an embedded browser panel. Open http://localhost:5173 in Chrome or Edge, or switch Settings → Listen from → Microphone.');
+    settingsPanel.hidden = false;
+    updateIdleStatus();
+    return;
+  }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
+    statusEl.textContent = 'Tab audio capture needs Chrome or Edge.';
+    return;
+  }
+  statusEl.textContent = shouldUseGoogleSpeech()
+    ? 'Choose a Chrome tab (or screen) and turn on “Share tab audio”…'
+    : 'Choose a Chrome tab (or screen) and turn on “Share tab audio”. First run downloads a free speech model…';
+  try{
+    captureStream = await navigator.mediaDevices.getDisplayMedia({
+      video:true,
+      audio:{
+        echoCancellation:false,
+        noiseSuppression:false,
+        autoGainControl:false
+      },
+      preferCurrentTab:false
+    });
+  }catch(err){
+    const name = err && err.name ? err.name : '';
+    if(name === 'NotAllowedError' || name === 'PermissionDeniedError'){
+      addErrorLine('Screen share cancelled. To use your microphone instead: Settings → Listen from → Microphone, then tap start again.');
+    } else if(name === 'NotFoundError'){
+      addErrorLine('No tab or screen was available to share. Try again or switch to Microphone mode.');
+    } else if(name === 'NotSupportedError' || name === 'SecurityError'){
+      addErrorLine('Tab/system audio is blocked in this browser window. Open the app in Chrome or Edge (not an embedded panel), or use Microphone mode.');
+    } else {
+      addErrorLine('Tab/system share failed (' + (name || 'unknown') + '). Use Chrome/Edge, or Settings → Listen from → Microphone.');
+    }
+    updateIdleStatus();
+    return;
+  }
+  if(!captureStream.getAudioTracks().length){
+    stopCapturePipeline();
+    addErrorLine('No audio in that share. Choose a Chrome tab and enable “Share tab audio”, or share a screen with system audio.');
+    return;
+  }
+  const audioOnly = new MediaStream(captureStream.getAudioTracks());
+  captureStream.getVideoTracks().forEach(t=>{ try{ t.stop(); }catch(e){} });
+  if(!shouldUseGoogleSpeech()){
+    try{
+      statusEl.textContent = 'Preparing on-device speech recognition…';
+      await loadWhisper();
+    }catch(err){
+      stopCapturePipeline();
+      audioOnly.getTracks().forEach(t=>t.stop());
+      addErrorLine('Could not load the free speech model: ' + (err && err.message ? err.message : 'download failed'));
+      updateIdleStatus();
+      return;
+    }
+  }
+  startContinuousCloudListening(audioOnly, 'Listening to shared audio… (translates after you pause)');
+}
+
+async function startMicCloudListening(){
+  if(!getApiKey()){
+    await startMicLocalListening();
+    return;
+  }
+  try{
+    const stream = await openMicStream();
+    usingCloudMic = true;
+    startContinuousCloudListening(stream, 'Listening… translates after you pause (mic pauses during translation audio)');
+  }catch(err){
+    statusEl.textContent = 'Microphone permission denied or device unavailable.';
+  }
+}
+
+async function startMicLocalListening(){
+  try{
+    statusEl.textContent = 'Preparing on-device speech recognition…';
+    await loadWhisper();
+    const stream = await openMicStream();
+    usingCloudMic = true;
+    startContinuousCloudListening(stream, 'Listening on this device… translates after you pause');
+  }catch(err){
+    const msg = err && err.message ? err.message : 'unavailable';
+    if(/permission|denied|not allowed/i.test(msg) || (err && err.name === 'NotAllowedError')){
+      statusEl.textContent = 'Microphone permission denied or device unavailable.';
+    } else {
+      isListening = false;
+      micWrap.classList.remove('listening');
+      addErrorLine('On-device speech recognition failed: ' + msg);
+      updateIdleStatus();
+    }
+  }
+}
+
+async function startMicBrowserListening(){
+  if(!SpeechRecognitionCtor){
+    await startMicLocalListening();
+    return;
+  }
+  usingCloudMic = false;
+  recNetworkRetries = 0;
+  recognition = buildRecognition();
+  isListening = true;
+  micWrap.classList.add('listening');
+  statusEl.textContent = 'Listening…';
+  lastVoiceActivityAt = Date.now();
+  try{ recognition.start(); }catch(e){
+    await startMicLocalListening();
+  }
+}
+
+async function startMicListening(){
+  const mode = getSpeechInputMode();
+  if(mode === 'google') await startMicCloudListening();
+  else if(mode === 'local') await startMicLocalListening();
+  else await startMicBrowserListening();
+}
+
+async function startListening(){
+  beginTranslatorPrepare();
+  if(getAudioSource() === 'tab') await startTabListening();
+  else await startMicListening();
+}
+
+function stopListening(){
+  isListening = false;
+  continuousRecordGen++;
+  micWrap.classList.remove('listening');
+  updateIdleStatus();
+  flushPendingSpeech();
+  clearPendingSpeech();
+  clearPendingSourceDisplay();
+  setInterim('');
+  recNetworkRetries = 0;
+  stopBrowserRecognition();
+  stopCapturePipeline();
+  releaseSilenceMonitor();
+}
+
+async function restartRecognition(){
+  if(!isListening) return;
+  if(getAudioSource() === 'tab') return;
+  const wasCloud = usingCloudMic;
+  stopListening();
+  isListening = true;
+  const mode = getSpeechInputMode();
+  if(wasCloud || mode === 'google' || mode === 'local'){
+    if(mode === 'google') await startMicCloudListening();
+    else await startMicLocalListening();
+  } else await startMicBrowserListening();
+}
+
+micBtn.addEventListener('click', ()=>{
+  if(isListening) stopListening();
+  else {
+    beginTranslatorPrepare();
+    startListening();
+  }
+});
+
+sourceSel.addEventListener('change', ()=>{
+  translatorCache = { key:'', translator:null };
+  translatorCreatePromise = null;
+  restartRecognition();
+});
+targetSel.addEventListener('change', ()=>{
+  translatorCache = { key:'', translator:null };
+  translatorCreatePromise = null;
+});
+
+/* ---------- Init ---------- */
+applyFreeDefaultsOnce();
+applyPlatformUi();
+refreshKeyStatus();
+refreshApiCheckStatus();
+updateUsageDisplay();
+syncVoiceSettingsUI();
+updateIdleStatus();
+</script>
+</body>
+</html>

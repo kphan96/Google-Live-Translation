@@ -476,7 +476,7 @@
           <option value="6000">Very long (6 s)</option>
         </select>
       </div>
-      <p class="usage-note" id="contextPauseHelp">Shows the speaker language live while talking. After silence for this long, the block is finalized and translated.</p>
+      <p class="usage-note" id="contextPauseHelp">While someone keeps talking, one or two sentences are shown and translated, and listening continues. This pause finishes the current sentence when they stop.</p>
       <div class="settings-field" id="fieldAudioInput">
         <label for="audioInputSel">Input device</label>
         <select id="audioInputSel" aria-label="Input device"></select>
@@ -1577,6 +1577,26 @@ function translationModelsFor(source, target){
 function collapseRunawayRepeats(text){
   return String(text || '').replace(/([\p{L}\p{N}]+)(?:[\s,.;:!?…]+\1\b){2,}/giu, '$1');
 }
+function trimRunawayPhraseLoop(text){
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  if(words.length < 8) return String(text || '').trim();
+  for(let size = 1; size <= 4; size++){
+    for(let start = 0; start + size * 4 <= words.length; start++){
+      const phrase = words.slice(start, start + size).join(' ').toLocaleLowerCase();
+      let repeats = 1;
+      let cursor = start + size;
+      while(cursor + size <= words.length && words.slice(cursor, cursor + size).join(' ').toLocaleLowerCase() === phrase){
+        repeats++;
+        cursor += size;
+      }
+      if(repeats >= 4 && cursor >= words.length - size){
+        const kept = words.slice(0, start).join(' ').trim();
+        return kept || words.slice(start, start + size).join(' ');
+      }
+    }
+  }
+  return String(text || '').trim();
+}
 function looksLikeRepeatedHallucination(text){
   const words = String(text || '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
   if(words.length < 8) return false;
@@ -1588,8 +1608,16 @@ function looksLikeRepeatedHallucination(text){
 }
 function polishSpokenText(text){
   let value = collapseRunawayRepeats(String(text || '').replace(/[♪♫]/g, ' ').replace(/\s+/g, ' ').trim());
+  value = trimRunawayPhraseLoop(value);
   if(!value || looksLikeRepeatedHallucination(value)) return '';
   return value.charAt(0).toLocaleUpperCase() + value.slice(1);
+}
+function splitSpokenSentences(text){
+  const value = String(text || '').trim();
+  if(!value) return [];
+  const parts = value.match(/[^.!?。！？]+(?:[.!?。！？]+|$)/g);
+  if(!parts || parts.length < 2) return [value];
+  return parts.map(part => part.trim()).filter(Boolean);
 }
 function polishTranslation(text){
   let value = collapseRunawayRepeats(String(text || '').replace(/^(?:en|vi)\s*:\s*/i, '').replace(/[♪♫]/g, ' ').replace(/\s+/g, ' ').trim());
@@ -1955,8 +1983,23 @@ function speakSystem(text, locale, voice){
   speechSynthesis.speak(utter);
 }
 
+let deferredSpeech = null;
+function speakerIsTalking(){
+  return isListening && Date.now() - lastVoiceActivityAt < getContextPauseMs();
+}
+function flushDeferredSpeech(){
+  if(!deferredSpeech || speakerIsTalking()) return;
+  const next = deferredSpeech;
+  deferredSpeech = null;
+  speak(next.text, next.locale);
+}
+
 async function speak(text, locale, force){
   if(!force && !getAudioOut()) return;
+  if(!force && speakerIsTalking()){
+    deferredSpeech = { text, locale };
+    return;
+  }
   stopSpeech();
   const engine = getTtsEngine();
   if(engine === 'google' && !Array.isArray(googleVoicesCache) && getApiKey()){
@@ -2142,6 +2185,34 @@ function queueSpeechForTranslate(text){
   updatePendingSourceDisplay(pendingSpeech);
   setInterim('');
   scheduleSpeechFlushCheck();
+}
+
+let spokenTranslateQueue = Promise.resolve();
+let lastSpokenUtterance = '';
+function dropOverlappedPrefix(text){
+  const previous = lastSpokenUtterance.toLocaleLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+  const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+  const limit = Math.min(10, previous.length, words.length - 1);
+  for(let count = limit; count >= 2; count--){
+    const tail = previous.slice(-count).join(' ');
+    const head = words.slice(0, count).join(' ').toLocaleLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').trim();
+    if(tail && head === tail) return words.slice(count).join(' ');
+  }
+  return String(text || '').trim();
+}
+function commitSpokenUtterance(text){
+  const piece = polishSpokenText(dropOverlappedPrefix(text));
+  if(!piece) return;
+  lastSpokenUtterance = piece;
+  clearPendingSourceDisplay();
+  setInterim('');
+  const shown = new Set([...transcript.querySelectorAll('.line.original')].map(el => el.textContent));
+  for(const sentence of splitSpokenSentences(piece)){
+    if(shown.has(sentence)) continue;
+    shown.add(sentence);
+    const turn = addOriginalLine(sentence);
+    spokenTranslateQueue = spokenTranslateQueue.then(()=>translateTextForTurn(turn, sentence)).catch(()=>{});
+  }
 }
 
 function flushPendingSpeech(){
@@ -2635,24 +2706,20 @@ let utteranceMime = '';
 function beginUtteranceRecording(){
   if(!captureStream || utteranceRecorder || typeof MediaRecorder === 'undefined') return;
   utteranceMime = pickRecorderMime();
-  utteranceChunks = [];
+  const chunks = [];
+  utteranceChunks = chunks;
   const rec = utteranceMime
     ? new MediaRecorder(captureStream, { mimeType: utteranceMime, audioBitsPerSecond: 128000 })
     : new MediaRecorder(captureStream);
   rec.ondataavailable = (event)=>{
-    if(event.data && event.data.size) utteranceChunks.push(event.data);
+    if(event.data && event.data.size) chunks.push(event.data);
   };
   rec.start(200);
   utteranceRecorder = rec;
 }
 
-function finishUtteranceRecording(){
+function stopUtteranceRecorder(rec, chunks, mime){
   return new Promise((resolve)=>{
-    const rec = utteranceRecorder;
-    const chunks = utteranceChunks;
-    const mime = (rec && rec.mimeType) || utteranceMime || 'audio/webm';
-    utteranceRecorder = null;
-    utteranceChunks = [];
     if(!rec || rec.state === 'inactive'){
       resolve(chunks.length ? new Blob(chunks, { type: mime }) : null);
       return;
@@ -2660,6 +2727,48 @@ function finishUtteranceRecording(){
     rec.onstop = ()=> resolve(chunks.length ? new Blob(chunks, { type: mime }) : null);
     try{ rec.stop(); }catch(e){ resolve(null); }
   });
+}
+
+function finishUtteranceRecording(){
+  const rec = utteranceRecorder;
+  const chunks = utteranceChunks;
+  const mime = (rec && rec.mimeType) || utteranceMime || 'audio/webm';
+  utteranceRecorder = null;
+  utteranceChunks = [];
+  return stopUtteranceRecorder(rec, chunks, mime);
+}
+
+function snapshotUtteranceBlob(){
+  return new Promise((resolve)=>{
+    const rec = utteranceRecorder;
+    const chunks = utteranceChunks.slice();
+    const mime = (rec && rec.mimeType) || utteranceMime || 'audio/webm';
+    if(!rec || rec.state !== 'recording'){
+      resolve(chunks.length ? new Blob(chunks, { type: mime }) : null);
+      return;
+    }
+    let settled = false;
+    const finish = ()=>{
+      if(settled) return;
+      settled = true;
+      resolve(utteranceChunks.length ? new Blob(utteranceChunks.slice(), { type: mime }) : null);
+    };
+    rec.addEventListener('dataavailable', finish, { once:true });
+    try{ rec.requestData(); }catch(e){ finish(); }
+    setTimeout(finish, 250);
+  });
+}
+
+async function rotateUtteranceRecording(overlapMs){
+  const previous = utteranceRecorder;
+  const previousChunks = utteranceChunks;
+  const mime = (previous && previous.mimeType) || utteranceMime || 'audio/webm';
+  utteranceRecorder = null;
+  utteranceChunks = [];
+  // Start the next recorder before stopping this one so a sentence boundary is not dropped.
+  if(isListening && captureStream) beginUtteranceRecording();
+  if(overlapMs && previous && previous.state === 'recording') await sleep(overlapMs);
+  return stopUtteranceRecorder(previous, previousChunks, mime);
 }
 
 function shouldUseGoogleSpeech(){
@@ -2832,11 +2941,11 @@ async function startLocalUtteranceListening(stream, statusText){
   let transcribeQueue = Promise.resolve();
   const queueUtterance = (blob)=>{
     transcribeQueue = transcribeQueue.then(async ()=>{
-      if(!blob || blob.size < 800) return;
+      if(!blob || (blob.samples ? blob.samples.length < 1600 : blob.size < 800)) return;
       if(isListening) statusEl.textContent = 'Recognizing speech…';
       try{
-        const text = await recognizeLocalAudio(blob);
-        if(text) queueSpeechForTranslate(text);
+        const text = blob && blob.samples ? await transcribeSamples(blob.samples) : await recognizeLocalAudio(blob);
+        if(text) commitSpokenUtterance(text);
       }catch(err){
         addErrorLine('Speech recognition error: ' + (err && err.message ? err.message : 'failed'));
       }finally{
@@ -2847,30 +2956,29 @@ async function startLocalUtteranceListening(stream, statusText){
   const restartRecording = ()=>{
     heardSpeech = false;
     utteranceStartedAt = Date.now();
+    consumedSamples = 0;
     if(isListening && captureStream) beginUtteranceRecording();
   };
 
-  let pausedForTts = false;
   let micQuietSince = 0;
+  let consumedSamples = 0;
+  const takeContinuousSlice = async ()=>{
+    const snapshot = await snapshotUtteranceBlob();
+    if(!snapshot) return null;
+    const audio = await blobToMono16k(snapshot);
+    const overlap = Math.round(1.2 * 16000);
+    const start = Math.max(0, consumedSamples - overlap);
+    const slice = audio.slice(start);
+    consumedSamples = audio.length;
+    if(audio.length > 20 * 16000){
+      await finishUtteranceRecording();
+      consumedSamples = 0;
+      if(isListening && captureStream) beginUtteranceRecording();
+    }
+    return slice.length >= 1600 ? { samples: slice } : null;
+  };
   while(isListening && gen === continuousRecordGen){
-    if(isTtsPlaying()){
-      if(!pausedForTts){
-        await finishUtteranceRecording();
-        pausedForTts = true;
-      }
-      heardSpeech = false;
-      micQuietSince = 0;
-      setInterim('Translation playing — mic paused so speakers are not re-transcribed');
-      await sleep(120);
-      continue;
-    }
-    if(pausedForTts){
-      pausedForTts = false;
-      setInterim('');
-      await resumeMicAfterPlayback();
-      if(!isListening || gen !== continuousRecordGen) break;
-      restartRecording();
-    }
+    if(!speakerIsTalking()) flushDeferredSpeech();
     if(getAudioSource() !== 'tab' && !micCaptureIsLive()){
       if(!micQuietSince) micQuietSince = Date.now();
       if(Date.now() - micQuietSince > 800){
@@ -2883,22 +2991,51 @@ async function startLocalUtteranceListening(stream, statusText){
       micQuietSince = 0;
     }
     if(!utteranceRecorder) restartRecording();
-    if(Date.now() - lastVoiceActivityAt < 220) heardSpeech = true;
-    const pauseMs = getContextPauseMs();
+    if(Date.now() - lastVoiceActivityAt < 220){
+      if(!heardSpeech) utteranceStartedAt = Date.now();
+      heardSpeech = true;
+    }
+    const pauseMs = Math.min(getContextPauseMs(), 800);
     const paused = heardSpeech && Date.now() - lastVoiceActivityAt >= pauseMs;
     const elapsed = Date.now() - utteranceStartedAt;
-    if(elapsed >= 600 && (paused || elapsed >= 15000)){
-      const blob = await finishUtteranceRecording();
-      const spoke = heardSpeech;
-      restartRecording();
-      if(spoke && blob) queueUtterance(blob);
+    // Continuous speech, such as a podcast, never reaches the pause. Cut every few
+    // seconds so one or two sentences can be shown while the next audio is recorded.
+    if(elapsed >= 600 && heardSpeech && elapsed >= 5500 && !paused){
+      let piece = null;
+      try{ piece = await takeContinuousSlice(); }catch(err){ piece = null; }
+      utteranceStartedAt = Date.now();
+      heardSpeech = true;
+      if(piece) queueUtterance(piece);
+      else {
+        const blob = await rotateUtteranceRecording(800);
+        consumedSamples = 0;
+        if(blob) queueUtterance(blob);
+      }
+    }else if(elapsed >= 600 && paused){
+      let blob = null;
+      if(consumedSamples > 0){
+        try{ blob = await takeContinuousSlice(); }catch(err){ blob = null; }
+      }
+      const rotated = await rotateUtteranceRecording(0);
+      consumedSamples = 0;
+      heardSpeech = false;
+      utteranceStartedAt = Date.now();
+      if(blob) queueUtterance(blob);
+      else if(rotated) queueUtterance(rotated);
     }else if(paused){
-      await finishUtteranceRecording();
-      restartRecording();
+      await rotateUtteranceRecording(0);
+      consumedSamples = 0;
+      heardSpeech = false;
+      utteranceStartedAt = Date.now();
     }
     await sleep(80);
   }
-  const blob = await finishUtteranceRecording();
+  let blob = null;
+  if(heardSpeech && consumedSamples > 0){
+    try{ blob = await takeContinuousSlice(); }catch(err){ blob = null; }
+  }
+  const tail = await finishUtteranceRecording();
+  if(!blob) blob = tail;
   if(captureStream){
     captureStream.getTracks().forEach(t=>t.stop());
     captureStream = null;
@@ -3052,7 +3189,7 @@ async function startMicLocalListening(){
     beginUtteranceRecording();
     await loadWhisper();
     usingCloudMic = true;
-    startContinuousCloudListening(stream, 'Listening on this device… translates after you pause');
+    startContinuousCloudListening(stream, 'Listening on this device…');
   }catch(err){
     const msg = err && err.message ? err.message : 'unavailable';
     if(/permission|denied|not allowed/i.test(msg) || (err && err.name === 'NotAllowedError')){
@@ -3120,6 +3257,8 @@ function stopListening(){
   flushPendingSpeech();
   clearPendingSpeech();
   clearPendingSourceDisplay();
+  flushDeferredSpeech();
+  deferredSpeech = null;
   setInterim('');
   recNetworkRetries = 0;
   stopBrowserRecognition();

@@ -318,7 +318,8 @@
     border:1px solid #E8697A44;
     font-size:0.85rem;
   }
-  .line.original.pending{
+  .line.original.pending,
+  .line.translated.pending{
     opacity:0.72;
     border-style:dashed;
   }
@@ -435,7 +436,7 @@
   <div class="settings-panel" id="settingsPanel" hidden>
     <div class="settings-section">
       <h3>Translation</h3>
-      <p class="usage-note" id="translateHelp">No API key is needed. The first translation downloads a free language model into this browser, then translation can run on this device.</p>
+      <p class="usage-note" id="translateHelp">No API key is needed. The language model downloads when the page opens, then each spoken sentence is translated on this device.</p>
       <p class="usage-note">Characters translated this month: <span id="usageCount">0</span></p>
       <label for="apiKeyInput">Optional Google Cloud API key</label>
       <input type="password" id="apiKeyInput" placeholder="Only needed for Google speech or Google voices">
@@ -689,7 +690,7 @@ function applyPlatformUi(){
     if(mobile){
       platformNote.hidden = false;
       if(isAppleMobile()){
-        platformNote.textContent = 'iPhone/iPad: microphone plus this device’s voices. Tab/YouTube capture is unavailable. Mic recognition can be limited on iOS.';
+        platformNote.textContent = 'iPhone/iPad: English can use the browser microphone. Vietnamese and other languages use a speech model downloaded to this device, because the browser often hears nothing. Tab/YouTube capture is unavailable.';
       } else if(isSamsungDevice()){
         platformNote.textContent = 'Samsung tablet/phone: playback uses Samsung TTS. Install languages in Settings → Speakers and audio → Text-to-speech.';
       } else if(isAndroid()){
@@ -1541,6 +1542,14 @@ function usableTranslation(text){
 function loadTransformers(){
   if(!transformersModulePromise){
     transformersModulePromise = import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.6/+esm')
+      .then(mod=>{
+        try{
+          if(isAppleMobile() && mod.env && mod.env.backends && mod.env.backends.onnx && mod.env.backends.onnx.wasm){
+            mod.env.backends.onnx.wasm.numThreads = 1;
+          }
+        }catch(e){}
+        return mod;
+      })
       .catch(err=>{
         transformersModulePromise = null;
         throw err;
@@ -1548,21 +1557,53 @@ function loadTransformers(){
   }
   return transformersModulePromise;
 }
+function splitTranslationSentences(text){
+  const value = String(text || '').trim();
+  if(!value) return [];
+  const parts = value.match(/[^.!?。！？]+(?:[.!?。！？]+|$)/g);
+  if(!parts || parts.length < 2) return [value];
+  return parts.map(part=>part.trim()).filter(Boolean);
+}
+function translationModelsFor(source, target){
+  const direct = OPUS_MODELS[source + '-' + target];
+  return direct ? [direct] : [];
+}
+let translationDownloads = 0;
+function setModelStatus(text){
+  if(isListening || translationDownloads === 0) return;
+  statusEl.textContent = text;
+}
 async function getTranslationPipe(modelId){
   if(translationPipes[modelId]) return translationPipes[modelId];
   const mod = await loadTransformers();
-  statusEl.textContent = 'Downloading translation model…';
+  translationDownloads++;
+  setModelStatus('Downloading translation model…');
   translationPipes[modelId] = mod.pipeline('translation', modelId, {
     progress_callback(info){
       if(info && info.status === 'progress' && Number.isFinite(info.progress)){
-        statusEl.textContent = 'Downloading translation model… ' + Math.round(info.progress) + '%';
+        setModelStatus('Downloading translation model… ' + Math.round(info.progress) + '%');
       }
     }
   }).catch(err=>{
     delete translationPipes[modelId];
     throw err;
+  }).finally(()=>{
+    translationDownloads = Math.max(0, translationDownloads - 1);
   });
   return translationPipes[modelId];
+}
+async function prepareLocalTranslationModels(){
+  const source = sourceSel.value;
+  const target = targetSel.value;
+  const models = translationModelsFor(source, target);
+  if(!models.length) return;
+  try{
+    setModelStatus('Preparing translator…');
+    for(const modelId of models) await getTranslationPipe(modelId);
+    if(!isListening) updateIdleStatus();
+  }catch(err){
+    if(!isListening) statusEl.textContent = 'Translator will download when you speak.';
+  }
 }
 async function runOpus(modelId, text){
   const pipe = await getTranslationPipe(modelId);
@@ -1573,12 +1614,21 @@ async function runOpus(modelId, text){
 }
 async function translateWithLocalModels(text, source, target){
   if(source === target) return text;
+  const sentences = splitTranslationSentences(text);
+  if(sentences.length > 1){
+    const translated = [];
+    for(const sentence of sentences) translated.push(await translateWithLocalModels(sentence, source, target));
+    return translated.join(' ');
+  }
   const direct = OPUS_MODELS[source + '-' + target];
   if(direct){
     try{ return await runOpus(direct, text); }
-    catch(err){ /* try the multilingual models next */ }
+    catch(err){
+      // opus-mt-en-mul does not know Vietnamese, and >>vie<< produces the wrong language.
+      if(source === 'en' && target === 'vi') throw err;
+    }
   }
-  if(source === 'en' && MUL_TOKEN[target]){
+  if(source === 'en' && MUL_TOKEN[target] && target !== 'vi'){
     return runOpus('Xenova/opus-mt-en-mul', '>>' + MUL_TOKEN[target] + '<< ' + text);
   }
   if(target === 'en'){
@@ -1601,7 +1651,7 @@ function beginTranslatorPrepare(){
     monitor(m){
       m.addEventListener('downloadprogress', (e)=>{
         const pct = Math.round(((e && e.loaded) || 0) * 100);
-        if(!isListening) statusEl.textContent = 'Downloading translator… ' + pct + '%';
+        if(!isListening && translatorCache.key !== key) statusEl.textContent = 'Downloading translator… ' + pct + '%';
       });
     }
   }).then(translator=>{
@@ -1677,6 +1727,12 @@ async function translateWithGoogle(text, source, target){
 }
 
 async function translateFreeText(text){
+  const sentences = splitTranslationSentences(text);
+  if(sentences.length > 1){
+    const translated = [];
+    for(const sentence of sentences) translated.push(await translateFreeText(sentence));
+    return translated.join(' ');
+  }
   const source = sourceSel.value;
   const target = targetSel.value;
   const errors = [];
@@ -1711,14 +1767,23 @@ async function translateText(text){
 }
 
 async function translateTextForTurn(turn, text){
+  const pending = document.createElement('div');
+  pending.className = 'line translated pending';
+  pending.textContent = 'Translating…';
+  turn.appendChild(pending);
+  transcript.scrollTop = transcript.scrollHeight;
   try{
     const translated = await translateFreeText(text);
+    pending.remove();
     addTranslatedLine(turn, translated, localeFor(targetSel.value));
     addUsage(text.length);
     speak(translated, localeFor(targetSel.value));
+    if(!isListening) updateIdleStatus();
   }catch(err){
+    pending.remove();
     const msg = err && err.message ? err.message : 'Translation failed';
     addErrorLine('Translation error: ' + msg);
+    if(!isListening) updateIdleStatus();
   }
 }
 
@@ -2034,6 +2099,11 @@ function buildRecognition(){
     } else if(event.error === 'audio-capture'){
       statusEl.textContent = 'Microphone busy or unavailable. Close other apps using the mic, then try again.';
       stopListening();
+    } else if(event.error === 'language-not-supported' || event.error === 'service-not-allowed'){
+      statusEl.textContent = 'Browser speech cannot hear this language. Using the speech model on this device…';
+      stopBrowserRecognition();
+      usingCloudMic = true;
+      startMicLocalListening();
     } else {
       statusEl.textContent = 'Recognition error: ' + event.error;
     }
@@ -2123,6 +2193,7 @@ async function blobToMono16k(blob){
   const ctx = new AudioCtx();
   let decoded;
   try{
+    if(ctx.state === 'suspended') await ctx.resume();
     decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
   } finally {
     ctx.close().catch(()=>{});
@@ -2244,13 +2315,32 @@ async function openMicStream(){
   }
 }
 
+function pickRecorderMime(){
+  if(typeof MediaRecorder === 'undefined') return '';
+  const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac', 'audio/ogg;codecs=opus'];
+  for(const type of types){
+    try{
+      if(!MediaRecorder.isTypeSupported || MediaRecorder.isTypeSupported(type)) return type;
+    }catch(e){}
+  }
+  return '';
+}
+
 function recordFixedChunk(mime, ms){
-  return new Promise(resolve=>{
+  return new Promise((resolve, reject)=>{
     if(!captureStream || !isListening){
       resolve(null);
       return;
     }
-    const rec = new MediaRecorder(captureStream, { mimeType: mime, audioBitsPerSecond: 128000 });
+    let rec;
+    try{
+      rec = mime
+        ? new MediaRecorder(captureStream, { mimeType: mime, audioBitsPerSecond: 128000 })
+        : new MediaRecorder(captureStream);
+    }catch(err){
+      reject(err);
+      return;
+    }
     rec.ondataavailable = (event)=>{ resolve(event.data || null); };
     rec.onerror = ()=>{ resolve(null); };
     try{
@@ -2261,15 +2351,18 @@ function recordFixedChunk(mime, ms){
         }
       }, ms);
     }catch(err){
-      resolve(null);
+      reject(err);
     }
   });
 }
 
 async function startContinuousCloudListening(stream, statusText){
-  const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-    ? 'audio/webm;codecs=opus'
-    : 'audio/webm';
+  if(typeof MediaRecorder === 'undefined'){
+    statusEl.textContent = 'This browser cannot record the microphone for on-device speech.';
+    stopListening();
+    return;
+  }
+  const mime = pickRecorderMime();
   captureStream = stream;
   attachSilenceMonitor(stream);
   usingCloudMic = true;
@@ -2288,7 +2381,14 @@ async function startContinuousCloudListening(stream, statusText){
       await sleep(120);
     }
     if(!isListening || gen !== continuousRecordGen) break;
-    const blob = await recordFixedChunk(mime, STT_CHUNK_MS);
+    let blob = null;
+    try{
+      blob = await recordFixedChunk(mime, STT_CHUNK_MS);
+    }catch(err){
+      addErrorLine('Microphone recording failed: ' + (err && err.message ? err.message : 'unsupported format'));
+      stopListening();
+      break;
+    }
     if(!isListening || gen !== continuousRecordGen) break;
     if(blob) await processRecordedChunk(blob);
   }
@@ -2395,8 +2495,13 @@ async function startMicLocalListening(){
   }
 }
 
+function browserMicSpeechUnreliable(){
+  // iPhone and iPad speech recognition commonly works for English and returns nothing for Vietnamese.
+  return isAppleMobile() && sourceSel.value !== 'en';
+}
+
 async function startMicBrowserListening(){
-  if(!SpeechRecognitionCtor){
+  if(!SpeechRecognitionCtor || browserMicSpeechUnreliable()){
     await startMicLocalListening();
     return;
   }
@@ -2421,6 +2526,7 @@ async function startMicListening(){
 
 async function startListening(){
   beginTranslatorPrepare();
+  prepareLocalTranslationModels();
   if(getAudioSource() === 'tab') await startTabListening();
   else await startMicListening();
 }
@@ -2464,11 +2570,13 @@ micBtn.addEventListener('click', ()=>{
 sourceSel.addEventListener('change', ()=>{
   translatorCache = { key:'', translator:null };
   translatorCreatePromise = null;
+  prepareLocalTranslationModels();
   restartRecognition();
 });
 targetSel.addEventListener('change', ()=>{
   translatorCache = { key:'', translator:null };
   translatorCreatePromise = null;
+  prepareLocalTranslationModels();
 });
 
 /* ---------- Init ---------- */
@@ -2479,6 +2587,7 @@ refreshApiCheckStatus();
 updateUsageDisplay();
 syncVoiceSettingsUI();
 updateIdleStatus();
+prepareLocalTranslationModels();
 </script>
 </body>
 </html>

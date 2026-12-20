@@ -1250,7 +1250,8 @@ if(navigator.mediaDevices && navigator.mediaDevices.addEventListener){
 
 
 function stopSpeech(){
-  ttsPlaying = false;
+  ttsGeneration++;
+  finishTtsPlayback();
   if('speechSynthesis' in window) speechSynthesis.cancel();
   if(ttsAudio){
     try{ ttsAudio.pause(); }catch(e){}
@@ -1918,26 +1919,39 @@ async function speakGoogle(text, locale, voice){
   }
   if(!data.audioContent) throw new Error('No audio returned');
   stopSpeech();
+  const gen = ttsGeneration;
   ttsAudio = new Audio('data:audio/mp3;base64,' + data.audioContent);
-  ttsAudio.onended = ()=>{ ttsPlaying = false; };
-  ttsAudio.onerror = ()=>{ ttsPlaying = false; };
+  ttsAudio.onended = ()=>{ if(gen === ttsGeneration) finishTtsPlayback(); };
+  ttsAudio.onerror = ()=>{ if(gen === ttsGeneration) finishTtsPlayback(); };
   await applyOutputDevice(ttsAudio);
-  ttsPlaying = true;
-  await ttsAudio.play();
+  beginTtsPlayback(text, gen);
+  try{
+    await ttsAudio.play();
+  }catch(err){
+    if(gen === ttsGeneration) finishTtsPlayback();
+    throw err;
+  }
 }
 
 function speakSystem(text, locale, voice){
   if(!('speechSynthesis' in window)) return;
+  const gen = ++ttsGeneration;
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = locale;
   utter.rate = getSpeechRate();
   if(voice) utter.voice = voice;
-  utter.onend = ()=>{ ttsPlaying = false; };
+  utter.onend = ()=>{
+    if(gen !== ttsGeneration) return;
+    // iPhone can fire onend while speechSynthesis.speaking stays true, and the reverse.
+    // settleTtsPlayback and the watchdog finish either case.
+    if(!speechSynthesis.speaking && !speechSynthesis.pending) finishTtsPlayback();
+  };
   utter.onerror = ()=>{
-    ttsPlaying = false;
+    if(gen !== ttsGeneration) return;
+    finishTtsPlayback();
     addErrorLine('Text-to-speech playback failed for this language on this device.');
   };
-  ttsPlaying = true;
+  beginTtsPlayback(text, gen);
   speechSynthesis.speak(utter);
 }
 
@@ -1997,7 +2011,56 @@ let speechFlushCheckTimer = null;
 let lastVoiceActivityAt = 0;
 let silenceMonitor = null;
 let ttsPlaying = false;
+let ttsGeneration = 0;
+let ttsStartedAt = 0;
+let ttsQuietSince = 0;
+let ttsWatchdog = null;
+let ttsPlaybackReleased = true;
+let micRestarting = false;
 let continuousRecordGen = 0;
+
+function finishTtsPlayback(){
+  ttsPlaying = false;
+  ttsQuietSince = 0;
+  ttsPlaybackReleased = true;
+  if(ttsWatchdog){
+    clearTimeout(ttsWatchdog);
+    ttsWatchdog = null;
+  }
+}
+
+function beginTtsPlayback(text, gen){
+  ttsPlaying = true;
+  ttsPlaybackReleased = false;
+  ttsStartedAt = Date.now();
+  ttsQuietSince = 0;
+  if(ttsWatchdog) clearTimeout(ttsWatchdog);
+  const rate = Math.max(0.5, getSpeechRate() || 1);
+  const waitMs = Math.min(20000, Math.max(4000, Math.ceil(String(text || '').length * 95 / rate) + 2200));
+  ttsWatchdog = setTimeout(()=>{
+    if(gen !== ttsGeneration) return;
+    ttsWatchdog = null;
+    try{ if('speechSynthesis' in window) speechSynthesis.cancel(); }catch(e){}
+    if(ttsAudio){
+      try{ ttsAudio.pause(); }catch(e){}
+    }
+    finishTtsPlayback();
+  }, waitMs);
+}
+
+function settleTtsPlayback(){
+  if(!ttsPlaying) return;
+  if(ttsAudio && !ttsAudio.paused && !ttsAudio.ended) return;
+  const synthBusy = ('speechSynthesis' in window) && (speechSynthesis.speaking || speechSynthesis.pending);
+  if(synthBusy){
+    ttsQuietSince = 0;
+    return;
+  }
+  // Give iPhone a moment to raise speaking before treating a quiet engine as finished.
+  if(Date.now() - ttsStartedAt < 900) return;
+  if(!ttsQuietSince) ttsQuietSince = Date.now();
+  if(Date.now() - ttsQuietSince >= 400) finishTtsPlayback();
+}
 
 function markVoiceActivity(){
   lastVoiceActivityAt = Date.now();
@@ -2032,6 +2095,7 @@ function attachSilenceMonitor(stream){
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if(!AudioCtx || !stream || !stream.getAudioTracks().length) return;
   const ctx = new AudioCtx();
+  if(ctx.state === 'suspended') ctx.resume().catch(()=>{});
   const source = ctx.createMediaStreamSource(stream);
   const analyser = ctx.createAnalyser();
   analyser.fftSize = 2048;
@@ -2111,10 +2175,60 @@ function clearPendingSpeech(){
 }
 
 function isTtsPlaying(){
-  if(ttsPlaying) return true;
+  settleTtsPlayback();
   if(ttsAudio && !ttsAudio.paused && !ttsAudio.ended) return true;
+  if(ttsPlaying) return true;
+  // A finished utterance must not keep the mic paused when iPhone leaves speaking=true.
+  if(ttsPlaybackReleased) return false;
   if('speechSynthesis' in window && speechSynthesis.speaking) return true;
   return false;
+}
+
+function onCaptureTrackEnded(){
+  if(micRestarting || !isListening) return;
+  stopListening();
+}
+
+function micCaptureIsLive(){
+  if(!captureStream) return false;
+  const tracks = captureStream.getAudioTracks();
+  return tracks.some(track => track.readyState === 'live' && !track.muted);
+}
+
+async function resumeMicAfterPlayback(){
+  if(getAudioSource() === 'tab' || !isListening) return;
+  await finishUtteranceRecording();
+  releaseSilenceMonitor();
+  const previous = captureStream;
+  const previousLive = !!(previous && previous.getAudioTracks().some(track => track.readyState === 'live'));
+  micRestarting = true;
+  try{
+    // iPhone often leaves the old mic track silent after speech playback.
+    // Reopening is best-effort: a later getUserMedia can fail, and listening should continue either way.
+    const stream = await openMicStream();
+    if(!isListening){
+      stream.getTracks().forEach(track=>track.stop());
+      return;
+    }
+    if(previous){
+      previous.getTracks().forEach(track=>{ try{ track.stop(); }catch(e){} });
+    }
+    captureStream = stream;
+    captureStream.getAudioTracks().forEach(track=>{
+      track.addEventListener('ended', onCaptureTrackEnded);
+    });
+    attachSilenceMonitor(stream);
+  }catch(err){
+    if(previousLive && isListening){
+      captureStream = previous;
+      attachSilenceMonitor(previous);
+      return;
+    }
+    addErrorLine('Microphone stopped after the translation played. Tap the mic to start again.');
+    stopListening();
+  }finally{
+    micRestarting = false;
+  }
 }
 
 function sleep(ms){
@@ -2700,7 +2814,7 @@ async function startLocalUtteranceListening(stream, statusText){
   statusEl.textContent = statusText;
   lastVoiceActivityAt = Date.now();
   captureStream.getAudioTracks().forEach(t=>{
-    t.addEventListener('ended', ()=>{ if(isListening) stopListening(); });
+    t.addEventListener('ended', onCaptureTrackEnded);
   });
   if(typeof MediaRecorder === 'undefined'){
     addErrorLine('This browser cannot record the microphone for speech recognition.');
@@ -2736,13 +2850,37 @@ async function startLocalUtteranceListening(stream, statusText){
     if(isListening && captureStream) beginUtteranceRecording();
   };
 
+  let pausedForTts = false;
+  let micQuietSince = 0;
   while(isListening && gen === continuousRecordGen){
     if(isTtsPlaying()){
-      await finishUtteranceRecording();
+      if(!pausedForTts){
+        await finishUtteranceRecording();
+        pausedForTts = true;
+      }
       heardSpeech = false;
+      micQuietSince = 0;
       setInterim('Translation playing — mic paused so speakers are not re-transcribed');
       await sleep(120);
       continue;
+    }
+    if(pausedForTts){
+      pausedForTts = false;
+      setInterim('');
+      await resumeMicAfterPlayback();
+      if(!isListening || gen !== continuousRecordGen) break;
+      restartRecording();
+    }
+    if(getAudioSource() !== 'tab' && !micCaptureIsLive()){
+      if(!micQuietSince) micQuietSince = Date.now();
+      if(Date.now() - micQuietSince > 800){
+        micQuietSince = 0;
+        await resumeMicAfterPlayback();
+        if(!isListening || gen !== continuousRecordGen) break;
+        restartRecording();
+      }
+    }else{
+      micQuietSince = 0;
     }
     if(!utteranceRecorder) restartRecording();
     if(Date.now() - lastVoiceActivityAt < 220) heardSpeech = true;
@@ -2793,14 +2931,23 @@ async function startContinuousCloudListening(stream, statusText){
   statusEl.textContent = statusText;
   lastVoiceActivityAt = Date.now();
   captureStream.getAudioTracks().forEach(t=>{
-    t.addEventListener('ended', ()=>{ if(isListening) stopListening(); });
+    t.addEventListener('ended', onCaptureTrackEnded);
   });
 
   const gen = ++continuousRecordGen;
+  let pausedForTts = false;
   while(isListening && gen === continuousRecordGen){
     while(isTtsPlaying() && isListening && gen === continuousRecordGen){
+      pausedForTts = true;
       setInterim('Translation playing — mic paused so speakers are not re-transcribed');
       await sleep(120);
+    }
+    if(pausedForTts){
+      pausedForTts = false;
+      setInterim('');
+      if(getAudioSource() !== 'tab'){
+        await resumeMicAfterPlayback();
+      }
     }
     if(!isListening || gen !== continuousRecordGen) break;
     let blob = null;

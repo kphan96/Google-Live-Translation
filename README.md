@@ -4,7 +4,7 @@ Live speech translation that runs in Chrome or Edge. No Google Cloud API key is 
 
 ## What it uses
 
-- **Speech input:** the browser’s speech recognition for the microphone. Vietnamese uses PhoWhisper, a speech model trained for Vietnamese. On iPhone and iPad that is PhoWhisper-tiny. Other computers use PhoWhisper-base. Other non-English languages use Whisper. Speak a sentence, then pause. Vietnamese sentences are punctuated on the device before they are translated.
+- **Speech input:** the browser’s speech recognition for the microphone. Vietnamese uses PhoWhisper, a speech model trained for Vietnamese. On iPhone and iPad that is PhoWhisper-tiny. Other computers use PhoWhisper-base. Other non-English languages use Whisper. Speak a sentence, then pause. The microphone pauses while the translation is playing, then starts listening again for the next sentence. Vietnamese sentences are punctuated on the device before they are translated.
 - **Tab / YouTube audio:** on-device speech recognition, downloaded once in the browser.
 - **Translation:** English to Vietnamese uses the EnViT5 translator downloaded into the browser. Other directions use a smaller free model. MyMemory is only a backup.
 - **Spoken playback:** the voices already installed on the phone or PC.

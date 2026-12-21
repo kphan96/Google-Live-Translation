@@ -1000,7 +1000,7 @@ async function refreshAudioDevices(){
   if(speechInputSel) speechInputSel.value = getSpeechInputMode();
   if(fieldSpeechInput) fieldSpeechInput.hidden = getAudioSource() === 'tab';
   if(isMobileDevice()){
-    audioDeviceHelp.textContent = 'On phones and tablets, microphone speech uses the browser. If it shows a network error, switch Speech input to This device. Playback uses installed system voices.';
+    audioDeviceHelp.textContent = 'On phones and tablets, microphone speech uses the browser. If it shows a network error, switch Speech input to This device. Playback uses a neural voice.';
   } else if(getAudioSource() === 'tab'){
     audioDeviceHelp.textContent = 'Tab/system mode: tap the mic, pick a Chrome tab (or screen), and turn on “Share tab audio”. Speech is recognized on this device. The first run downloads a free model.';
   } else if(!canSink){
@@ -1741,7 +1741,7 @@ function unlockPlayback(){
   }
 }
 
-async function speakNeural(text, voice){
+async function speakNeural(text, voice, speakToken){
   const res = await fetch('/.netlify/functions/vietnamese-speech', {
     method:'POST',
     headers:{'Content-Type':'application/json'},
@@ -1757,7 +1757,8 @@ async function speakNeural(text, voice){
   }
   const blob = await res.blob();
   if(!blob || !blob.size) throw new Error('No audio returned');
-  stopSpeech();
+  // A newer translation already replaced this one while the voice was loading.
+  if(speakToken !== ttsGeneration) return;
   holdMicForSpeech();
   const gen = ttsGeneration;
   const url = URL.createObjectURL(blob);
@@ -1805,7 +1806,7 @@ function speakSystem(text, locale, voice){
     const neural = neuralVoiceFor(locale);
     if(neural && !wantsDeviceVoice(locale)){
       holdMicForSpeech();
-      speakNeural(text, neural).catch(()=>{
+      speakNeural(text, neural, gen).catch(()=>{
         releaseMicAfterSpeech();
         addErrorLine('Could not play this translation aloud.');
       });
@@ -1847,11 +1848,11 @@ async function speak(text, locale, force){
     return;
   }
   stopSpeech();
-  holdMicForSpeech();
+  const speakToken = ttsGeneration;
   const neural = neuralVoiceFor(locale);
   if(shouldUseNeuralVoice(locale) && neural){
     try{
-      await speakNeural(text, neural);
+      await speakNeural(text, neural, speakToken);
       return;
     }catch(err){
       console.warn('Neural voice failed', err);

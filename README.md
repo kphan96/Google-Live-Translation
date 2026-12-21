@@ -11,6 +11,8 @@ Live speech translation that runs in Chrome or Edge. No Google Cloud API key is 
 
 Settings cover listening source, speech input, pause length, audio devices, playback, and voices.
 
+The live site at [https://live-translation.netlify.app](https://live-translation.netlify.app) publishes from the `main` branch. A merge to `main` updates that site. Pull requests get a Netlify preview.
+
 ## Run it
 
 1. Install [Node.js LTS](https://nodejs.org/) if needed, or double-click `install.bat` on Windows.

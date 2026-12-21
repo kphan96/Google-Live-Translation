@@ -1,0 +1,6 @@
+# Local Netlify folder
+.netlify
+
+# Installed function dependencies and local build output
+node_modules/
+dist/

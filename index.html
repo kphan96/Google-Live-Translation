@@ -500,7 +500,7 @@
       <div class="settings-actions">
         <button type="button" class="secondary-btn" id="reloadVoicesBtn">Reload voices</button>
       </div>
-      <p class="usage-note" id="voiceHelp">Vietnamese playback uses Hoài My or Nam Minh, the same neural voices as the audiobook. Other languages use this device’s voices.</p>
+      <p class="usage-note" id="voiceHelp">Vietnamese playback uses Hoài My or Nam Minh, the same neural voices as the audiobook. On a phone, other languages also use a neural voice unless you pick a device voice.</p>
     </div>
   </div>
 
@@ -654,13 +654,13 @@ function applyPlatformUi(){
     if(mobile){
       platformNote.hidden = false;
       if(isAppleMobile()){
-        platformNote.textContent = 'iPhone/iPad: English can use the browser microphone. Vietnamese uses a Vietnamese speech model downloaded to this device. Vietnamese playback uses Hoài My. Speak, then pause so the sentence can be recognized. Tab/YouTube capture is unavailable.';
+        platformNote.textContent = 'iPhone/iPad: English can use the browser microphone. Vietnamese uses a Vietnamese speech model downloaded to this device. Playback uses a neural voice. Speak, then pause so the sentence can be recognized. Tab/YouTube capture is unavailable.';
       } else if(isSamsungDevice()){
-        platformNote.textContent = 'Samsung tablet/phone: Vietnamese playback uses Hoài My or Nam Minh. Other languages use Samsung TTS. Install those languages in Settings → Speakers and audio → Text-to-speech.';
+        platformNote.textContent = 'Samsung tablet/phone: playback uses a neural voice. Pick a device voice in Settings only if you want Samsung TTS instead.';
       } else if(isAndroid()){
-        platformNote.textContent = 'Android tablet: Vietnamese playback uses Hoài My or Nam Minh. Other languages use installed Android voices. Tab/YouTube capture is a desktop feature.';
+        platformNote.textContent = 'Android tablet: playback uses a neural voice. Pick a device voice in Settings only if you want an installed Android voice instead. Tab/YouTube capture is a desktop feature.';
       } else {
-        platformNote.textContent = 'Mobile mode: microphone, plus Hoài My or Nam Minh for Vietnamese playback. Desktop-only capture options are hidden.';
+        platformNote.textContent = 'Mobile mode: microphone, plus a neural voice for playback. Desktop-only capture options are hidden.';
       }
     } else {
       platformNote.hidden = true;
@@ -817,6 +817,8 @@ function refreshVoiceOptions(){
   auto.value = '';
   if(langPrefix(code) === 'vi'){
     auto.textContent = 'Auto (Hoài My)';
+  } else if(isMobileDevice() && NEURAL_VOICES[langPrefix(code)]){
+    auto.textContent = 'Auto (neural voice)';
   } else if(systemVoices.length || availableVoices().length){
     auto.textContent = 'Auto (best device voice)';
   } else {
@@ -867,6 +869,8 @@ function refreshVoiceOptions(){
   const voiceLangPrefix = langPrefix(code);
   if(langPrefix(code) === 'vi'){
     voiceHelp.textContent = 'Vietnamese playback uses Hoài My by default, or Nam Minh if you choose that voice. These are the same neural voices as the audiobook. Pick a device voice only if you want this phone or PC to speak Vietnamese instead.';
+  } else if(isMobileDevice() && NEURAL_VOICES[voiceLangPrefix]){
+    voiceHelp.textContent = 'On this phone, ' + voiceLangName + ' playback uses a neural voice. Pick a device voice only if you want this phone to speak with an installed voice instead.';
   } else {
     const where = isSamsungDevice()
       ? 'Install or enable languages in Samsung Settings → Speakers and audio → Text-to-speech (or Speech services).'

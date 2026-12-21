@@ -1652,15 +1652,74 @@ function resolveVoiceChoice(locale){
   return null;
 }
 
+const NEURAL_VOICES = {
+  en: 'en-US-JennyNeural',
+  es: 'es-ES-ElviraNeural',
+  fr: 'fr-FR-DeniseNeural',
+  de: 'de-DE-KatjaNeural',
+  it: 'it-IT-ElsaNeural',
+  pt: 'pt-PT-RaquelNeural',
+  zh: 'zh-CN-XiaoxiaoNeural',
+  ja: 'ja-JP-NanamiNeural',
+  ko: 'ko-KR-SunHiNeural',
+  ar: 'ar-SA-ZariyahNeural',
+  hi: 'hi-IN-SwaraNeural',
+  id: 'id-ID-GadisNeural',
+  th: 'th-TH-PremwadeeNeural',
+};
+
 function edgeVietnameseVoice(){
   const saved = getVoiceMap().vi || '';
   if(saved === 'edge:vi-VN-NamMinhNeural') return 'vi-VN-NamMinhNeural';
   return 'vi-VN-HoaiMyNeural';
 }
 
-function wantsDeviceVietnameseVoice(){
-  const saved = getVoiceMap().vi || '';
+function wantsDeviceVoice(locale){
+  const saved = getVoiceMap()[langPrefix(locale)] || '';
   return saved.startsWith('system:') || (!!saved && !saved.includes(':'));
+}
+
+function wantsDeviceVietnameseVoice(){
+  return wantsDeviceVoice('vi');
+}
+
+function neuralVoiceFor(locale){
+  const code = langPrefix(locale);
+  if(code === 'vi') return edgeVietnameseVoice();
+  return NEURAL_VOICES[code] || '';
+}
+
+function shouldUseNeuralVoice(locale){
+  if(wantsDeviceVoice(locale)) return false;
+  if(langPrefix(locale) === 'vi') return true;
+  return isMobileDevice() && !!neuralVoiceFor(locale);
+}
+
+let micHeldForSpeech = false;
+function holdMicForSpeech(){
+  micHeldForSpeech = true;
+  if(utteranceRecorder && utteranceRecorder.state === 'recording'){
+    try{ utteranceRecorder.pause(); }catch(e){}
+  }
+  if(captureStream){
+    captureStream.getAudioTracks().forEach(track=>{ track.enabled = false; });
+  }
+  if(recognition){
+    try{ recognition.stop(); }catch(e){}
+  }
+}
+function releaseMicAfterSpeech(){
+  if(!micHeldForSpeech) return;
+  micHeldForSpeech = false;
+  if(captureStream){
+    captureStream.getAudioTracks().forEach(track=>{ track.enabled = true; });
+  }
+  if(utteranceRecorder && utteranceRecorder.state === 'paused'){
+    try{ utteranceRecorder.resume(); }catch(e){
+      try{ utteranceRecorder.stop(); }catch(e2){}
+      utteranceRecorder = null;
+    }
+  }
 }
 
 let playbackUnlocked = false;
@@ -1673,9 +1732,16 @@ function unlockPlayback(){
     const played = silent.play();
     if(played && played.catch) played.catch(()=>{});
   }catch(e){}
+  if('speechSynthesis' in window){
+    try{
+      const warm = new SpeechSynthesisUtterance(' ');
+      warm.volume = 0;
+      speechSynthesis.speak(warm);
+    }catch(e){}
+  }
 }
 
-async function speakEdgeVietnamese(text, voice){
+async function speakNeural(text, voice){
   const res = await fetch('/.netlify/functions/vietnamese-speech', {
     method:'POST',
     headers:{'Content-Type':'application/json'},
@@ -1692,6 +1758,7 @@ async function speakEdgeVietnamese(text, voice){
   const blob = await res.blob();
   if(!blob || !blob.size) throw new Error('No audio returned');
   stopSpeech();
+  holdMicForSpeech();
   const gen = ttsGeneration;
   const url = URL.createObjectURL(blob);
   ttsAudio = new Audio(url);
@@ -1713,25 +1780,53 @@ async function speakEdgeVietnamese(text, voice){
 }
 
 function speakSystem(text, locale, voice){
-  if(!('speechSynthesis' in window)) return;
+  holdMicForSpeech();
+  if(!('speechSynthesis' in window)){
+    releaseMicAfterSpeech();
+    return;
+  }
   const gen = ++ttsGeneration;
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = locale;
   utter.rate = getSpeechRate();
-  if(voice) utter.voice = voice;
+  if(voice && langPrefix(voice.lang || '') === langPrefix(locale)) utter.voice = voice;
   utter.onend = ()=>{
     if(gen !== ttsGeneration) return;
     // iPhone can fire onend while speechSynthesis.speaking stays true, and the reverse.
     // settleTtsPlayback and the watchdog finish either case.
     if(!speechSynthesis.speaking && !speechSynthesis.pending) finishTtsPlayback();
   };
-  utter.onerror = ()=>{
+  utter.onerror = (event)=>{
     if(gen !== ttsGeneration) return;
+    const reason = event && event.error;
     finishTtsPlayback();
-    addErrorLine('Text-to-speech playback failed for this language on this device.');
+    // Stopping or replacing speech reports canceled/interrupted. That is not a playback failure.
+    if(reason === 'canceled' || reason === 'interrupted') return;
+    const neural = neuralVoiceFor(locale);
+    if(neural && !wantsDeviceVoice(locale)){
+      holdMicForSpeech();
+      speakNeural(text, neural).catch(()=>{
+        releaseMicAfterSpeech();
+        addErrorLine('Could not play this translation aloud.');
+      });
+      return;
+    }
+    addErrorLine('Could not play this translation aloud.');
   };
   beginTtsPlayback(text, gen);
-  speechSynthesis.speak(utter);
+  const start = ()=>{
+    if(gen !== ttsGeneration) return;
+    try{
+      if(speechSynthesis.paused) speechSynthesis.resume();
+      speechSynthesis.speak(utter);
+    }catch(err){
+      finishTtsPlayback();
+      addErrorLine('Could not play this translation aloud.');
+    }
+  };
+  // iPhone drops a new utterance if it starts in the same turn as cancel().
+  if(isAppleMobile()) setTimeout(start, 60);
+  else start();
 }
 
 let deferredSpeech = null;
@@ -1752,12 +1847,14 @@ async function speak(text, locale, force){
     return;
   }
   stopSpeech();
-  if(langPrefix(locale) === 'vi' && !wantsDeviceVietnameseVoice()){
+  holdMicForSpeech();
+  const neural = neuralVoiceFor(locale);
+  if(shouldUseNeuralVoice(locale) && neural){
     try{
-      await speakEdgeVietnamese(text, edgeVietnameseVoice());
+      await speakNeural(text, neural);
       return;
     }catch(err){
-      console.warn('Vietnamese neural voice failed', err);
+      console.warn('Neural voice failed', err);
     }
   }
   const choice = resolveVoiceChoice(locale);
@@ -1766,13 +1863,15 @@ async function speak(text, locale, force){
       speakSystem(text, locale, null);
       return;
     }
-    addErrorLine('Vietnamese playback needs a network connection for Hoài My. Other languages need a voice installed on this device.');
+    releaseMicAfterSpeech();
+    addErrorLine('Could not play this translation aloud.');
     return;
   }
   try{
     speakSystem(text, locale, choice.voice);
   }catch(err){
-    addErrorLine('Text-to-speech error: ' + (err && err.message ? err.message : 'playback failed'));
+    releaseMicAfterSpeech();
+    addErrorLine('Could not play this translation aloud.');
   }
 }
 if('speechSynthesis' in window){
@@ -1816,6 +1915,7 @@ function finishTtsPlayback(){
     clearTimeout(ttsWatchdog);
     ttsWatchdog = null;
   }
+  releaseMicAfterSpeech();
 }
 
 function beginTtsPlayback(text, gen){
@@ -1829,6 +1929,7 @@ function beginTtsPlayback(text, gen){
   ttsWatchdog = setTimeout(()=>{
     if(gen !== ttsGeneration) return;
     ttsWatchdog = null;
+    ttsGeneration++;
     try{ if('speechSynthesis' in window) speechSynthesis.cancel(); }catch(e){}
     if(ttsAudio){
       try{ ttsAudio.pause(); }catch(e){}
@@ -2110,10 +2211,15 @@ function buildRecognition(){
   r.onend = ()=>{
     if(!isListening || getAudioSource() !== 'mic' || usingCloudMic) return;
     if(recRestartTimer) clearTimeout(recRestartTimer);
-    recRestartTimer = setTimeout(()=>{
+    const restart = ()=>{
       if(!isListening || usingCloudMic) return;
+      if(micHeldForSpeech || isTtsPlaying()){
+        recRestartTimer = setTimeout(restart, 200);
+        return;
+      }
       try{ r.start(); }catch(e){ /* already starting */ }
-    }, recNetworkRetries > 0 ? 1200 : 250);
+    };
+    recRestartTimer = setTimeout(restart, recNetworkRetries > 0 ? 1200 : 250);
   };
   return r;
 }
@@ -2595,6 +2701,10 @@ async function startLocalUtteranceListening(stream, statusText){
   };
   while(isListening && gen === continuousRecordGen){
     if(!speakerIsTalking()) flushDeferredSpeech();
+    if(micHeldForSpeech || isTtsPlaying()){
+      await sleep(80);
+      continue;
+    }
     if(getAudioSource() !== 'tab' && !micCaptureIsLive()){
       if(!micQuietSince) micQuietSince = Date.now();
       if(Date.now() - micQuietSince > 800){

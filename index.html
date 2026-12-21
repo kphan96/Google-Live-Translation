@@ -500,7 +500,7 @@
       <div class="settings-actions">
         <button type="button" class="secondary-btn" id="reloadVoicesBtn">Reload voices</button>
       </div>
-      <p class="usage-note" id="voiceHelp">Vietnamese playback uses Hoài My or Nam Minh, the same neural voices as the audiobook. Other languages use this device’s voices.</p>
+      <p class="usage-note" id="voiceHelp">Vietnamese playback uses Hoài My or Nam Minh, the same neural voices as the audiobook. On a phone, other languages also use a neural voice unless you pick a device voice.</p>
     </div>
   </div>
 
@@ -654,13 +654,13 @@ function applyPlatformUi(){
     if(mobile){
       platformNote.hidden = false;
       if(isAppleMobile()){
-        platformNote.textContent = 'iPhone/iPad: English can use the browser microphone. Vietnamese uses a Vietnamese speech model downloaded to this device. Vietnamese playback uses Hoài My. Speak, then pause so the sentence can be recognized. Tab/YouTube capture is unavailable.';
+        platformNote.textContent = 'iPhone/iPad: English can use the browser microphone. Vietnamese uses a Vietnamese speech model downloaded to this device. Playback uses a neural voice. Speak, then pause so the sentence can be recognized. Tab/YouTube capture is unavailable.';
       } else if(isSamsungDevice()){
-        platformNote.textContent = 'Samsung tablet/phone: Vietnamese playback uses Hoài My or Nam Minh. Other languages use Samsung TTS. Install those languages in Settings → Speakers and audio → Text-to-speech.';
+        platformNote.textContent = 'Samsung tablet/phone: playback uses a neural voice. Pick a device voice in Settings only if you want Samsung TTS instead.';
       } else if(isAndroid()){
-        platformNote.textContent = 'Android tablet: Vietnamese playback uses Hoài My or Nam Minh. Other languages use installed Android voices. Tab/YouTube capture is a desktop feature.';
+        platformNote.textContent = 'Android tablet: playback uses a neural voice. Pick a device voice in Settings only if you want an installed Android voice instead. Tab/YouTube capture is a desktop feature.';
       } else {
-        platformNote.textContent = 'Mobile mode: microphone, plus Hoài My or Nam Minh for Vietnamese playback. Desktop-only capture options are hidden.';
+        platformNote.textContent = 'Mobile mode: microphone, plus a neural voice for playback. Desktop-only capture options are hidden.';
       }
     } else {
       platformNote.hidden = true;
@@ -817,6 +817,8 @@ function refreshVoiceOptions(){
   auto.value = '';
   if(langPrefix(code) === 'vi'){
     auto.textContent = 'Auto (Hoài My)';
+  } else if(isMobileDevice() && NEURAL_VOICES[langPrefix(code)]){
+    auto.textContent = 'Auto (neural voice)';
   } else if(systemVoices.length || availableVoices().length){
     auto.textContent = 'Auto (best device voice)';
   } else {
@@ -867,6 +869,8 @@ function refreshVoiceOptions(){
   const voiceLangPrefix = langPrefix(code);
   if(langPrefix(code) === 'vi'){
     voiceHelp.textContent = 'Vietnamese playback uses Hoài My by default, or Nam Minh if you choose that voice. These are the same neural voices as the audiobook. Pick a device voice only if you want this phone or PC to speak Vietnamese instead.';
+  } else if(isMobileDevice() && NEURAL_VOICES[voiceLangPrefix]){
+    voiceHelp.textContent = 'On this phone, ' + voiceLangName + ' playback uses a neural voice. Pick a device voice only if you want this phone to speak with an installed voice instead.';
   } else {
     const where = isSamsungDevice()
       ? 'Install or enable languages in Samsung Settings → Speakers and audio → Text-to-speech (or Speech services).'
@@ -1000,7 +1004,7 @@ async function refreshAudioDevices(){
   if(speechInputSel) speechInputSel.value = getSpeechInputMode();
   if(fieldSpeechInput) fieldSpeechInput.hidden = getAudioSource() === 'tab';
   if(isMobileDevice()){
-    audioDeviceHelp.textContent = 'On phones and tablets, microphone speech uses the browser. If it shows a network error, switch Speech input to This device. Playback uses installed system voices.';
+    audioDeviceHelp.textContent = 'On phones and tablets, microphone speech uses the browser. If it shows a network error, switch Speech input to This device. Playback uses a neural voice.';
   } else if(getAudioSource() === 'tab'){
     audioDeviceHelp.textContent = 'Tab/system mode: tap the mic, pick a Chrome tab (or screen), and turn on “Share tab audio”. Speech is recognized on this device. The first run downloads a free model.';
   } else if(!canSink){
@@ -1652,15 +1656,74 @@ function resolveVoiceChoice(locale){
   return null;
 }
 
+const NEURAL_VOICES = {
+  en: 'en-US-JennyNeural',
+  es: 'es-ES-ElviraNeural',
+  fr: 'fr-FR-DeniseNeural',
+  de: 'de-DE-KatjaNeural',
+  it: 'it-IT-ElsaNeural',
+  pt: 'pt-PT-RaquelNeural',
+  zh: 'zh-CN-XiaoxiaoNeural',
+  ja: 'ja-JP-NanamiNeural',
+  ko: 'ko-KR-SunHiNeural',
+  ar: 'ar-SA-ZariyahNeural',
+  hi: 'hi-IN-SwaraNeural',
+  id: 'id-ID-GadisNeural',
+  th: 'th-TH-PremwadeeNeural',
+};
+
 function edgeVietnameseVoice(){
   const saved = getVoiceMap().vi || '';
   if(saved === 'edge:vi-VN-NamMinhNeural') return 'vi-VN-NamMinhNeural';
   return 'vi-VN-HoaiMyNeural';
 }
 
-function wantsDeviceVietnameseVoice(){
-  const saved = getVoiceMap().vi || '';
+function wantsDeviceVoice(locale){
+  const saved = getVoiceMap()[langPrefix(locale)] || '';
   return saved.startsWith('system:') || (!!saved && !saved.includes(':'));
+}
+
+function wantsDeviceVietnameseVoice(){
+  return wantsDeviceVoice('vi');
+}
+
+function neuralVoiceFor(locale){
+  const code = langPrefix(locale);
+  if(code === 'vi') return edgeVietnameseVoice();
+  return NEURAL_VOICES[code] || '';
+}
+
+function shouldUseNeuralVoice(locale){
+  if(wantsDeviceVoice(locale)) return false;
+  if(langPrefix(locale) === 'vi') return true;
+  return isMobileDevice() && !!neuralVoiceFor(locale);
+}
+
+let micHeldForSpeech = false;
+function holdMicForSpeech(){
+  micHeldForSpeech = true;
+  if(utteranceRecorder && utteranceRecorder.state === 'recording'){
+    try{ utteranceRecorder.pause(); }catch(e){}
+  }
+  if(captureStream){
+    captureStream.getAudioTracks().forEach(track=>{ track.enabled = false; });
+  }
+  if(recognition){
+    try{ recognition.stop(); }catch(e){}
+  }
+}
+function releaseMicAfterSpeech(){
+  if(!micHeldForSpeech) return;
+  micHeldForSpeech = false;
+  if(captureStream){
+    captureStream.getAudioTracks().forEach(track=>{ track.enabled = true; });
+  }
+  if(utteranceRecorder && utteranceRecorder.state === 'paused'){
+    try{ utteranceRecorder.resume(); }catch(e){
+      try{ utteranceRecorder.stop(); }catch(e2){}
+      utteranceRecorder = null;
+    }
+  }
 }
 
 let playbackUnlocked = false;
@@ -1673,9 +1736,16 @@ function unlockPlayback(){
     const played = silent.play();
     if(played && played.catch) played.catch(()=>{});
   }catch(e){}
+  if('speechSynthesis' in window){
+    try{
+      const warm = new SpeechSynthesisUtterance(' ');
+      warm.volume = 0;
+      speechSynthesis.speak(warm);
+    }catch(e){}
+  }
 }
 
-async function speakEdgeVietnamese(text, voice){
+async function speakNeural(text, voice, speakToken){
   const res = await fetch('/.netlify/functions/vietnamese-speech', {
     method:'POST',
     headers:{'Content-Type':'application/json'},
@@ -1691,7 +1761,9 @@ async function speakEdgeVietnamese(text, voice){
   }
   const blob = await res.blob();
   if(!blob || !blob.size) throw new Error('No audio returned');
-  stopSpeech();
+  // A newer translation already replaced this one while the voice was loading.
+  if(speakToken !== ttsGeneration) return;
+  holdMicForSpeech();
   const gen = ttsGeneration;
   const url = URL.createObjectURL(blob);
   ttsAudio = new Audio(url);
@@ -1713,25 +1785,53 @@ async function speakEdgeVietnamese(text, voice){
 }
 
 function speakSystem(text, locale, voice){
-  if(!('speechSynthesis' in window)) return;
+  holdMicForSpeech();
+  if(!('speechSynthesis' in window)){
+    releaseMicAfterSpeech();
+    return;
+  }
   const gen = ++ttsGeneration;
   const utter = new SpeechSynthesisUtterance(text);
   utter.lang = locale;
   utter.rate = getSpeechRate();
-  if(voice) utter.voice = voice;
+  if(voice && langPrefix(voice.lang || '') === langPrefix(locale)) utter.voice = voice;
   utter.onend = ()=>{
     if(gen !== ttsGeneration) return;
     // iPhone can fire onend while speechSynthesis.speaking stays true, and the reverse.
     // settleTtsPlayback and the watchdog finish either case.
     if(!speechSynthesis.speaking && !speechSynthesis.pending) finishTtsPlayback();
   };
-  utter.onerror = ()=>{
+  utter.onerror = (event)=>{
     if(gen !== ttsGeneration) return;
+    const reason = event && event.error;
     finishTtsPlayback();
-    addErrorLine('Text-to-speech playback failed for this language on this device.');
+    // Stopping or replacing speech reports canceled/interrupted. That is not a playback failure.
+    if(reason === 'canceled' || reason === 'interrupted') return;
+    const neural = neuralVoiceFor(locale);
+    if(neural && !wantsDeviceVoice(locale)){
+      holdMicForSpeech();
+      speakNeural(text, neural, gen).catch(()=>{
+        releaseMicAfterSpeech();
+        addErrorLine('Could not play this translation aloud.');
+      });
+      return;
+    }
+    addErrorLine('Could not play this translation aloud.');
   };
   beginTtsPlayback(text, gen);
-  speechSynthesis.speak(utter);
+  const start = ()=>{
+    if(gen !== ttsGeneration) return;
+    try{
+      if(speechSynthesis.paused) speechSynthesis.resume();
+      speechSynthesis.speak(utter);
+    }catch(err){
+      finishTtsPlayback();
+      addErrorLine('Could not play this translation aloud.');
+    }
+  };
+  // iPhone drops a new utterance if it starts in the same turn as cancel().
+  if(isAppleMobile()) setTimeout(start, 60);
+  else start();
 }
 
 let deferredSpeech = null;
@@ -1752,12 +1852,14 @@ async function speak(text, locale, force){
     return;
   }
   stopSpeech();
-  if(langPrefix(locale) === 'vi' && !wantsDeviceVietnameseVoice()){
+  const speakToken = ttsGeneration;
+  const neural = neuralVoiceFor(locale);
+  if(shouldUseNeuralVoice(locale) && neural){
     try{
-      await speakEdgeVietnamese(text, edgeVietnameseVoice());
+      await speakNeural(text, neural, speakToken);
       return;
     }catch(err){
-      console.warn('Vietnamese neural voice failed', err);
+      console.warn('Neural voice failed', err);
     }
   }
   const choice = resolveVoiceChoice(locale);
@@ -1766,13 +1868,15 @@ async function speak(text, locale, force){
       speakSystem(text, locale, null);
       return;
     }
-    addErrorLine('Vietnamese playback needs a network connection for Hoài My. Other languages need a voice installed on this device.');
+    releaseMicAfterSpeech();
+    addErrorLine('Could not play this translation aloud.');
     return;
   }
   try{
     speakSystem(text, locale, choice.voice);
   }catch(err){
-    addErrorLine('Text-to-speech error: ' + (err && err.message ? err.message : 'playback failed'));
+    releaseMicAfterSpeech();
+    addErrorLine('Could not play this translation aloud.');
   }
 }
 if('speechSynthesis' in window){
@@ -1816,6 +1920,7 @@ function finishTtsPlayback(){
     clearTimeout(ttsWatchdog);
     ttsWatchdog = null;
   }
+  releaseMicAfterSpeech();
 }
 
 function beginTtsPlayback(text, gen){
@@ -1829,6 +1934,7 @@ function beginTtsPlayback(text, gen){
   ttsWatchdog = setTimeout(()=>{
     if(gen !== ttsGeneration) return;
     ttsWatchdog = null;
+    ttsGeneration++;
     try{ if('speechSynthesis' in window) speechSynthesis.cancel(); }catch(e){}
     if(ttsAudio){
       try{ ttsAudio.pause(); }catch(e){}
@@ -2110,10 +2216,15 @@ function buildRecognition(){
   r.onend = ()=>{
     if(!isListening || getAudioSource() !== 'mic' || usingCloudMic) return;
     if(recRestartTimer) clearTimeout(recRestartTimer);
-    recRestartTimer = setTimeout(()=>{
+    const restart = ()=>{
       if(!isListening || usingCloudMic) return;
+      if(micHeldForSpeech || isTtsPlaying()){
+        recRestartTimer = setTimeout(restart, 200);
+        return;
+      }
       try{ r.start(); }catch(e){ /* already starting */ }
-    }, recNetworkRetries > 0 ? 1200 : 250);
+    };
+    recRestartTimer = setTimeout(restart, recNetworkRetries > 0 ? 1200 : 250);
   };
   return r;
 }
@@ -2595,6 +2706,10 @@ async function startLocalUtteranceListening(stream, statusText){
   };
   while(isListening && gen === continuousRecordGen){
     if(!speakerIsTalking()) flushDeferredSpeech();
+    if(micHeldForSpeech || isTtsPlaying()){
+      await sleep(80);
+      continue;
+    }
     if(getAudioSource() !== 'tab' && !micCaptureIsLive()){
       if(!micQuietSince) micQuietSince = Date.now();
       if(Date.now() - micQuietSince > 800){

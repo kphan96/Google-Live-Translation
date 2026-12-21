@@ -187,7 +187,23 @@ function generateSecMsGec(unixTimestamp = Date.now() / 1000) {
 
 import WebSocket from 'ws';
 
-const VOICES = new Set(['vi-VN-HoaiMyNeural', 'vi-VN-NamMinhNeural']);
+const VOICES = new Set([
+  'vi-VN-HoaiMyNeural',
+  'vi-VN-NamMinhNeural',
+  'en-US-JennyNeural',
+  'es-ES-ElviraNeural',
+  'fr-FR-DeniseNeural',
+  'de-DE-KatjaNeural',
+  'it-IT-ElsaNeural',
+  'pt-PT-RaquelNeural',
+  'zh-CN-XiaoxiaoNeural',
+  'ja-JP-NanamiNeural',
+  'ko-KR-SunHiNeural',
+  'ar-SA-ZariyahNeural',
+  'hi-IN-SwaraNeural',
+  'id-ID-GadisNeural',
+  'th-TH-PremwadeeNeural',
+]);
 const CHROMIUM_FULL_VERSION = '143.0.3650.75';
 const MAX_CHARS = 800;
 let clockSkewSeconds = 0;
@@ -316,7 +332,8 @@ function synthesizeOnce(text, voice, rate) {
     ws.on('open', () => {
       const ts = dateToString();
       ws.send(`X-Timestamp:${ts}\r\nContent-Type:application/json; charset=utf-8\r\nPath:speech.config\r\n\r\n{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"true","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\r\n`);
-      const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><voice name='${edgeVoiceName(voice)}'><prosody pitch='+0Hz' rate='${rate}' volume='+0%'>${escapeXml(text)}</prosody></voice></speak>`;
+      const xmlLang = voice.split('-').slice(0, 2).join('-') || 'en-US';
+      const ssml = `<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='${xmlLang}'><voice name='${edgeVoiceName(voice)}'><prosody pitch='+0Hz' rate='${rate}' volume='+0%'>${escapeXml(text)}</prosody></voice></speak>`;
       ws.send(`X-RequestId:${connectId()}\r\nContent-Type:application/ssml+xml\r\nX-Timestamp:${ts}Z\r\nPath:ssml\r\n\r\n${ssml}`);
     });
     ws.on('message', (data, isBinary) => {

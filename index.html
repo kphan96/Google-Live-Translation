@@ -517,7 +517,7 @@
       <div class="settings-actions">
         <button type="button" class="secondary-btn" id="reloadVoicesBtn">Reload voices</button>
       </div>
-      <p class="usage-note" id="voiceHelp">Playback uses this device’s built-in voices. Google Cloud voices are optional and need an API key.</p>
+      <p class="usage-note" id="voiceHelp">Vietnamese playback uses Hoài My or Nam Minh, the same neural voices as the audiobook. Other languages use this device’s voices. Google Cloud voices are optional and need an API key.</p>
     </div>
   </div>
 
@@ -690,13 +690,13 @@ function applyPlatformUi(){
     if(mobile){
       platformNote.hidden = false;
       if(isAppleMobile()){
-        platformNote.textContent = 'iPhone/iPad: English can use the browser microphone. Vietnamese uses a Vietnamese speech model downloaded to this device. Speak, then pause so the sentence can be recognized. Tab/YouTube capture is unavailable.';
+        platformNote.textContent = 'iPhone/iPad: English can use the browser microphone. Vietnamese uses a Vietnamese speech model downloaded to this device. Vietnamese playback uses Hoài My. Speak, then pause so the sentence can be recognized. Tab/YouTube capture is unavailable.';
       } else if(isSamsungDevice()){
-        platformNote.textContent = 'Samsung tablet/phone: playback uses Samsung TTS. Install languages in Settings → Speakers and audio → Text-to-speech.';
+        platformNote.textContent = 'Samsung tablet/phone: Vietnamese playback uses Hoài My or Nam Minh. Other languages use Samsung TTS. Install those languages in Settings → Speakers and audio → Text-to-speech.';
       } else if(isAndroid()){
-        platformNote.textContent = 'Android tablet: playback uses installed Android voices. Tab/YouTube capture is a desktop feature.';
+        platformNote.textContent = 'Android tablet: Vietnamese playback uses Hoài My or Nam Minh. Other languages use installed Android voices. Tab/YouTube capture is a desktop feature.';
       } else {
-        platformNote.textContent = 'Mobile mode: microphone plus this device’s voices. Desktop-only capture options are hidden.';
+        platformNote.textContent = 'Mobile mode: microphone, plus Hoài My or Nam Minh for Vietnamese playback. Desktop-only capture options are hidden.';
       }
     } else {
       platformNote.hidden = true;
@@ -1009,6 +1009,8 @@ function refreshVoiceOptions(){
     else if(googleVoicesError) auto.textContent = 'No voices — see message below';
     else if(!Array.isArray(googleVoicesCache)) auto.textContent = 'Loading Google voices…';
     else auto.textContent = 'No Google voices for this language';
+  } else if(langPrefix(code) === 'vi'){
+    auto.textContent = 'Auto (Hoài My)';
   } else {
     if(systemVoices.length || availableVoices().length) auto.textContent = 'Auto (best device voice)';
     else auto.textContent = 'No device voices found yet — open Samsung TTS settings and retry';
@@ -1033,6 +1035,20 @@ function refreshVoiceOptions(){
       voiceSel.appendChild(group);
     }
   } else {
+    if(langPrefix(code) === 'vi'){
+      const group = document.createElement('optgroup');
+      group.label = 'Vietnamese neural voices';
+      [
+        ['edge:vi-VN-HoaiMyNeural', 'Hoài My (Nữ)'],
+        ['edge:vi-VN-NamMinhNeural', 'Nam Minh (Nam)'],
+      ].forEach(([value, label])=>{
+        const o = document.createElement('option');
+        o.value = value;
+        o.textContent = label;
+        group.appendChild(o);
+      });
+      voiceSel.appendChild(group);
+    }
     const list = systemVoices.length ? systemVoices : availableVoices();
     if(list.length){
       const group = document.createElement('optgroup');
@@ -1048,7 +1064,9 @@ function refreshVoiceOptions(){
   }
 
   const enginePrefixed = engine === 'google' ? 'gcloud:' : 'system:';
-  if(saved.startsWith(enginePrefixed) && [...voiceSel.options].some(o=>o.value===saved)){
+  if(saved.startsWith('edge:') && [...voiceSel.options].some(o=>o.value===saved)){
+    voiceSel.value = saved;
+  } else if(saved.startsWith(enginePrefixed) && [...voiceSel.options].some(o=>o.value===saved)){
     voiceSel.value = saved;
   } else if(saved && !saved.includes(':') && engine === 'system' && [...voiceSel.options].some(o=>o.value===('system:'+saved))){
     voiceSel.value = 'system:' + saved;
@@ -1060,7 +1078,9 @@ function refreshVoiceOptions(){
   const sysLangs = [...new Set(sysAll.map(v=>(v.lang||'').split(/[-_]/)[0].toLowerCase()).filter(Boolean))];
   const voiceLangName = LANGUAGES.find(x=>x.code===code)?.name || code;
   const voiceLangPrefix = langPrefix(code);
-  if(engine === 'system'){
+  if(engine === 'system' && langPrefix(code) === 'vi'){
+    voiceHelp.textContent = 'Vietnamese playback uses Hoài My by default, or Nam Minh if you choose that voice. These are the same neural voices as the audiobook. Pick a device voice only if you want this phone or PC to speak Vietnamese instead.';
+  } else if(engine === 'system'){
     const where = isSamsungDevice()
       ? 'Install or enable languages in Samsung Settings → Speakers and audio → Text-to-speech (or Speech services).'
       : (isAndroid()
@@ -1961,6 +1981,66 @@ async function speakGoogle(text, locale, voice){
   }
 }
 
+function edgeVietnameseVoice(){
+  const saved = getVoiceMap().vi || '';
+  if(saved === 'edge:vi-VN-NamMinhNeural') return 'vi-VN-NamMinhNeural';
+  return 'vi-VN-HoaiMyNeural';
+}
+
+function wantsDeviceVietnameseVoice(){
+  const saved = getVoiceMap().vi || '';
+  return saved.startsWith('system:') || (!!saved && !saved.includes(':'));
+}
+
+let playbackUnlocked = false;
+function unlockPlayback(){
+  if(playbackUnlocked) return;
+  playbackUnlocked = true;
+  try{
+    const silent = new Audio('data:audio/mpeg;base64,//uQxAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAADhAC5q83LAAAIv8//Ff/+7M3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzc3Nzf////////////////////////////////////////////////////////////////////////////8=');
+    silent.volume = 0;
+    const played = silent.play();
+    if(played && played.catch) played.catch(()=>{});
+  }catch(e){}
+}
+
+async function speakEdgeVietnamese(text, voice){
+  const res = await fetch('/.netlify/functions/vietnamese-speech', {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ text, voice, rate: getSpeechRate() })
+  });
+  if(!res.ok){
+    let msg = 'HTTP ' + res.status;
+    try{
+      const data = await res.json();
+      if(data && data.error) msg = data.error;
+    }catch(e){}
+    throw new Error(msg);
+  }
+  const blob = await res.blob();
+  if(!blob || !blob.size) throw new Error('No audio returned');
+  stopSpeech();
+  const gen = ttsGeneration;
+  const url = URL.createObjectURL(blob);
+  ttsAudio = new Audio(url);
+  const release = ()=>{
+    if(gen === ttsGeneration) finishTtsPlayback();
+    URL.revokeObjectURL(url);
+  };
+  ttsAudio.onended = release;
+  ttsAudio.onerror = release;
+  await applyOutputDevice(ttsAudio);
+  beginTtsPlayback(text, gen);
+  try{
+    await ttsAudio.play();
+  }catch(err){
+    if(gen === ttsGeneration) finishTtsPlayback();
+    URL.revokeObjectURL(url);
+    throw err;
+  }
+}
+
 function speakSystem(text, locale, voice){
   if(!('speechSynthesis' in window)) return;
   const gen = ++ttsGeneration;
@@ -2005,6 +2085,14 @@ async function speak(text, locale, force){
   if(engine === 'google' && !Array.isArray(googleVoicesCache) && getApiKey()){
     await loadGoogleVoices(false);
   }
+  if(langPrefix(locale) === 'vi' && engine !== 'google' && !wantsDeviceVietnameseVoice()){
+    try{
+      await speakEdgeVietnamese(text, edgeVietnameseVoice());
+      return;
+    }catch(err){
+      console.warn('Vietnamese neural voice failed', err);
+    }
+  }
   const choice = resolveVoiceChoice(locale);
   if(!choice){
     if(engine === 'google'){
@@ -2015,7 +2103,7 @@ async function speak(text, locale, force){
       speakSystem(text, locale, null);
       return;
     }
-    addErrorLine('No on-device voice for this language yet. On Samsung: Settings → Speakers and audio → Text-to-speech, install the language, then reopen Live Translation.');
+    addErrorLine('Vietnamese playback needs a network connection for Hoài My. Other languages need a voice installed on this device.');
     return;
   }
   try{
@@ -3280,6 +3368,7 @@ async function restartRecognition(){
 }
 
 micBtn.addEventListener('click', ()=>{
+  unlockPlayback();
   if(isListening) stopListening();
   else {
     beginTranslatorPrepare();

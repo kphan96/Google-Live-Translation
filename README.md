@@ -9,7 +9,7 @@ Live speech translation that runs in Chrome or Edge. No Google Cloud API key is 
 - **Translation:** English to Vietnamese uses the EnViT5 translator downloaded into the browser. Other directions use a smaller free model. MyMemory is only a backup.
 - **Spoken playback:** Vietnamese uses the same Microsoft Edge neural voices as the audiobook: Hoài My by default, or Nam Minh. Other languages use the voices already installed on the phone or PC.
 
-A Google Cloud API key is optional. Add one in Settings only if you want Google speech recognition or Google voices.
+Settings cover listening source, speech input, pause length, audio devices, playback, and voices.
 
 ## Run it
 

@@ -436,16 +436,7 @@
   <div class="settings-panel" id="settingsPanel" hidden>
     <div class="settings-section">
       <h3>Translation</h3>
-      <p class="usage-note" id="translateHelp">No API key is needed. English to Vietnamese uses a stronger translator that downloads once, then each spoken sentence is translated on this device.</p>
-      <p class="usage-note">Characters translated this month: <span id="usageCount">0</span></p>
-      <label for="apiKeyInput">Optional Google Cloud API key</label>
-      <input type="password" id="apiKeyInput" placeholder="Only needed for Google speech or Google voices">
-      <div class="settings-actions">
-        <button type="button" class="primary-btn" id="saveKeyBtn">Save key</button>
-      </div>
-      <div class="key-status" id="keyStatus"></div>
-      <div class="key-status" id="apiCheckStatus"></div>
-      <p class="usage-note">Leave this blank to use the free translation path. A saved key is used only if you choose Google speech input or Google voices, or if the free translator cannot handle a language.</p>
+      <p class="usage-note" id="translateHelp">English to Vietnamese uses a stronger translator that downloads once, then each spoken sentence is translated on this device.</p>
     </div>
 
     <div class="settings-section">
@@ -463,7 +454,6 @@
         <select id="speechInputSel" aria-label="Speech input">
           <option value="browser">Browser (Chrome live captions)</option>
           <option value="local">This device (downloaded speech model)</option>
-          <option value="google">Google Cloud Speech-to-Text (optional key)</option>
         </select>
       </div>
       <div class="settings-field">
@@ -502,13 +492,6 @@
         <input type="range" id="speechRate" min="0.5" max="2" step="0.1" value="1">
         <div class="rate-meta"><span>Slower</span><span id="speechRateValue">1.0×</span><span>Faster</span></div>
       </div>
-      <div class="settings-field" id="fieldTtsEngine">
-        <label for="ttsEngine">Speech engine</label>
-        <select id="ttsEngine" aria-label="Speech engine">
-          <option value="system" id="ttsEngineSystemOpt">This device (Samsung / Windows / system TTS)</option>
-          <option value="google">Google Cloud Text-to-Speech (optional key)</option>
-        </select>
-      </div>
       <label>Voice per language</label>
       <div class="voice-pick">
         <select id="voiceLangSel" aria-label="Language for voice"></select>
@@ -517,7 +500,7 @@
       <div class="settings-actions">
         <button type="button" class="secondary-btn" id="reloadVoicesBtn">Reload voices</button>
       </div>
-      <p class="usage-note" id="voiceHelp">Vietnamese playback uses Hoài My or Nam Minh, the same neural voices as the audiobook. Other languages use this device’s voices. Google Cloud voices are optional and need an API key.</p>
+      <p class="usage-note" id="voiceHelp">Vietnamese playback uses Hoài My or Nam Minh, the same neural voices as the audiobook. Other languages use this device’s voices.</p>
     </div>
   </div>
 
@@ -563,17 +546,12 @@ const micBtn = document.getElementById('micBtn');
 const micWrap = document.getElementById('micWrap');
 const settingsPanel = document.getElementById('settingsPanel');
 const settingsToggle = document.getElementById('settingsToggle');
-const apiKeyInput = document.getElementById('apiKeyInput');
-const keyStatus = document.getElementById('keyStatus');
-const apiCheckStatus = document.getElementById('apiCheckStatus');
 const reloadVoicesBtn = document.getElementById('reloadVoicesBtn');
-const usageCountEl = document.getElementById('usageCount');
 const audioOutToggle = document.getElementById('audioOutToggle');
 const speechRateEl = document.getElementById('speechRate');
 const speechRateValue = document.getElementById('speechRateValue');
 const voiceLangSel = document.getElementById('voiceLangSel');
 const voiceSel = document.getElementById('voiceSel');
-const ttsEngineSel = document.getElementById('ttsEngine');
 const audioSourceSel = document.getElementById('audioSource');
 const speechInputSel = document.getElementById('speechInputSel');
 const contextPauseSel = document.getElementById('contextPauseSel');
@@ -585,9 +563,7 @@ const platformNote = document.getElementById('platformNote');
 const fieldAudioSource = document.getElementById('fieldAudioSource');
 const fieldAudioInput = document.getElementById('fieldAudioInput');
 const fieldAudioOutput = document.getElementById('fieldAudioOutput');
-const fieldTtsEngine = document.getElementById('fieldTtsEngine');
 const audioSourceTabOpt = document.getElementById('audioSourceTabOpt');
-const ttsEngineSystemOpt = document.getElementById('ttsEngineSystemOpt');
 const clearTranscriptBtn = document.getElementById('clearTranscriptBtn');
 
 const STORAGE = {
@@ -631,9 +607,6 @@ function updateIdleStatus(){
   if(isListening) return;
   statusEl.textContent = 'Press button to start and stop translation';
 }
-function apiKeyRequiredError(feature){
-  return feature + ' needs an optional Google Cloud API key. Open Settings, paste the key, and click Save key. The free path does not need a key.';
-}
 function supportsOutputRouting(){
   return typeof HTMLAudioElement !== 'undefined'
     && typeof HTMLAudioElement.prototype.setSinkId === 'function'
@@ -663,15 +636,6 @@ function applyPlatformUi(){
   const mobile = isMobileDevice();
   applyMobileDefaults();
 
-  if(ttsEngineSystemOpt){
-    const ok = supportsSystemTts();
-    ttsEngineSystemOpt.hidden = !ok;
-    ttsEngineSystemOpt.disabled = !ok;
-    ttsEngineSystemOpt.textContent = systemTtsLabel();
-  }
-  if(fieldTtsEngine){
-    fieldTtsEngine.hidden = !supportsSystemTts();
-  }
   if(audioSourceTabOpt){
     audioSourceTabOpt.hidden = !supportsTabAudioCapture();
     audioSourceTabOpt.disabled = !supportsTabAudioCapture();
@@ -704,8 +668,6 @@ function applyPlatformUi(){
     }
   }
 
-  if(getTtsEngine() === 'google' && !getApiKey() && supportsSystemTts()) setTtsEngine('system');
-  if(getTtsEngine() === 'system' && !supportsSystemTts() && getApiKey()) setTtsEngine('google');
   if(getAudioSource() === 'tab' && !supportsTabAudioCapture()) setAudioSource('mic');
 }
 
@@ -722,18 +684,6 @@ function getSpeechRate(){
 }
 function setSpeechRate(rate){ localStorage.setItem(STORAGE.speechRate, String(rate)); }
 
-function getTtsEngine(){
-  const v = localStorage.getItem(STORAGE.ttsEngine);
-  // Migrate older "windows" value to system device TTS
-  if(v === 'google' && getApiKey()) return 'google';
-  if(supportsSystemTts()) return 'system';
-  return getApiKey() ? 'google' : 'system';
-}
-function setTtsEngine(engine){
-  const value = engine === 'google' && getApiKey() ? 'google' : (supportsSystemTts() ? 'system' : (getApiKey() ? 'google' : 'system'));
-  localStorage.setItem(STORAGE.ttsEngine, value);
-}
-
 function getAudioSource(){
   if(!supportsTabAudioCapture()) return 'mic';
   return localStorage.getItem(STORAGE.audioSource) === 'tab' ? 'tab' : 'mic';
@@ -749,19 +699,22 @@ function setAudioOutputId(id){ localStorage.setItem(STORAGE.audioOutput, id || '
 
 function getSpeechInputMode(){
   const v = localStorage.getItem(STORAGE.speechInput);
-  if(v === 'google' && getApiKey()) return 'google';
   if(v === 'local') return 'local';
   if(v === 'browser' || !v) return supportsBrowserSpeechRec() ? 'browser' : 'local';
   return supportsBrowserSpeechRec() ? 'browser' : 'local';
 }
 function setSpeechInputMode(mode){
-  const value = mode === 'google' && getApiKey() ? 'google' : (mode === 'local' ? 'local' : 'browser');
+  const value = mode === 'local' ? 'local' : (supportsBrowserSpeechRec() ? 'browser' : 'local');
   localStorage.setItem(STORAGE.speechInput, value);
 }
 function applyFreeDefaultsOnce(){
+  if(localStorage.getItem(STORAGE.speechInput) === 'google'){
+    localStorage.setItem(STORAGE.speechInput, supportsBrowserSpeechRec() ? 'browser' : 'local');
+  }
+  localStorage.removeItem('gt_api_key');
   if(localStorage.getItem('signal_free_defaults_v1') === '1') return;
   localStorage.setItem(STORAGE.speechInput, supportsBrowserSpeechRec() ? 'browser' : 'local');
-  if(supportsSystemTts()) localStorage.setItem(STORAGE.ttsEngine, 'system');
+  localStorage.setItem(STORAGE.ttsEngine, 'system');
   localStorage.setItem('signal_free_defaults_v1', '1');
 }
 
@@ -813,108 +766,8 @@ document.getElementById('swapBtn').addEventListener('click', ()=>{
   if(isListening) restartRecognition();
 });
 
-/* ---------- API key handling ---------- */
-function getApiKey(){ return localStorage.getItem('gt_api_key') || ''; }
-function setApiKey(key){ localStorage.setItem('gt_api_key', key); }
-
-function refreshKeyStatus(){
-  const key = getApiKey();
-  if(key){
-    keyStatus.textContent = 'Key saved on this device.';
-    keyStatus.className = 'key-status ok';
-    apiKeyInput.value = key;
-  } else {
-    keyStatus.textContent = 'No Google key saved. Translation still works without one.';
-    keyStatus.className = 'key-status ok';
-    if(apiCheckStatus) apiCheckStatus.textContent = '';
-  }
-}
-
-function explainGoogleApiError(message, status){
-  const m = String(message || '').toLowerCase();
-  if(m.includes('api key not valid')) return 'API key is invalid. Create a new key in Google Cloud Console → Credentials.';
-  if(m.includes('has not been used') || m.includes('is disabled') || m.includes('access not configured')){
-    return 'This Google Cloud API is not enabled yet. Enable it for this project, wait a few minutes, then click Save key or Reload Google voices.';
-  }
-  if(m.includes('are blocked') || m.includes('service_blocked') || m.includes('api_key_service_blocked')){
-    return 'This API is blocked on your key. In Credentials → your key → API restrictions, allow Cloud Translation API, Cloud Text-to-Speech API, and Cloud Speech-to-Text API.';
-  }
-  if(m.includes('referer') || m.includes('referrer')){
-    return 'This website is blocked by your key\'s HTTP referrer restrictions. Add this URL and localhost (for testing) under Application restrictions.';
-  }
-  if(status === 403 || m.includes('permission') || m.includes('forbidden')){
-    return 'Key cannot access this Google API. Under API restrictions, allow Translation, Text-to-Speech, and Speech-to-Text.';
-  }
-  return message || ('Request failed (' + status + ')');
-}
-
-async function verifyGoogleApis(key){
-  if(!key) return { translation:null, tts:null, stt:null };
-  const [tRes, sRes, sttRes] = await Promise.all([
-    fetch('https://translation.googleapis.com/language/translate/v2?key=' + encodeURIComponent(key), {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ q:'test', source:'en', target:'vi', format:'text' })
-    }),
-    fetch('https://texttospeech.googleapis.com/v1/voices?key=' + encodeURIComponent(key)),
-    fetch('https://speech.googleapis.com/v1/speech:recognize?key=' + encodeURIComponent(key), {
-      method:'POST',
-      headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({
-        config:{ encoding:'LINEAR16', languageCode:'en-US', sampleRateHertz:16000 },
-        audio:{ content:'' }
-      })
-    })
-  ]);
-  const tData = await tRes.json();
-  const sData = await sRes.json();
-  const sttData = await sttRes.json();
-  const sttMsg = (sttData.error && sttData.error.message) || '';
-  const sttOk = sttRes.status !== 403 && !sttMsg.toLowerCase().includes('has not been used') && !sttMsg.toLowerCase().includes('is disabled');
-  return {
-    translation: tRes.ok ? { ok:true } : { ok:false, message: explainGoogleApiError((tData.error && tData.error.message) || '', tRes.status) },
-    tts: sRes.ok ? { ok:true, count:(sData.voices || []).length } : { ok:false, message: explainGoogleApiError((sData.error && sData.error.message) || '', sRes.status) },
-    stt: sttOk ? { ok:true } : { ok:false, message: explainGoogleApiError(sttMsg, sttRes.status) }
-  };
-}
-
-async function refreshApiCheckStatus(){
-  if(!apiCheckStatus) return;
-  const key = getApiKey();
-  if(!key){
-    apiCheckStatus.textContent = '';
-    apiCheckStatus.className = 'key-status';
-    return;
-  }
-  apiCheckStatus.textContent = 'Checking Translation and Text-to-Speech access…';
-  apiCheckStatus.className = 'key-status';
-  const check = await verifyGoogleApis(key);
-  const parts = [];
-  if(check.translation && check.translation.ok) parts.push('Translation: OK');
-  else parts.push('Translation: ' + (check.translation && check.translation.message || 'failed'));
-  if(check.tts && check.tts.ok) parts.push('Text-to-Speech: OK (' + check.tts.count + ' voices)');
-  else parts.push('Text-to-Speech: ' + (check.tts && check.tts.message || 'failed'));
-  if(check.stt && check.stt.ok) parts.push('Speech-to-Text: OK');
-  else parts.push('Speech-to-Text: ' + (check.stt && check.stt.message || 'failed'));
-  apiCheckStatus.textContent = parts.join(' · ');
-  const allOk = check.translation && check.translation.ok && check.tts && check.tts.ok && check.stt && check.stt.ok;
-  apiCheckStatus.className = allOk ? 'key-status ok' : 'key-status missing';
-}
-
-document.getElementById('saveKeyBtn').addEventListener('click', async ()=>{
-  setApiKey(apiKeyInput.value.trim());
-  refreshKeyStatus();
-  googleVoicesCache = null;
-  googleVoicesError = '';
-  await refreshApiCheckStatus();
-  await refreshVoiceOptionsAsync(true);
-});
-
 if(reloadVoicesBtn){
   reloadVoicesBtn.addEventListener('click', async ()=>{
-    googleVoicesCache = null;
-    googleVoicesError = '';
-    await refreshApiCheckStatus();
     await refreshVoiceOptionsAsync(true);
   });
 }
@@ -923,7 +776,6 @@ settingsToggle.addEventListener('click', ()=>{
   settingsPanel.hidden = !settingsPanel.hidden;
   if(!settingsPanel.hidden){
     applyPlatformUi();
-    refreshApiCheckStatus();
     refreshVoiceOptionsAsync(true);
     refreshAudioDevices();
   }
@@ -931,8 +783,6 @@ settingsToggle.addEventListener('click', ()=>{
 
 /* ---------- Voice settings UI ---------- */
 const voiceHelp = document.getElementById('voiceHelp');
-let googleVoicesCache = null; // null = not loaded, [] = loaded empty/failed, array = ok
-let googleVoicesError = '';
 let ttsAudio = null;
 
 function availableVoices(){
@@ -957,118 +807,55 @@ function voicesForLangSystem(code){
   });
 }
 
-function voicesForLangGoogle(code){
-  if(!Array.isArray(googleVoicesCache)) return [];
-  const prefix = langPrefix(code);
-  const locale = localeFor(code).toLowerCase();
-  return googleVoicesCache.filter(v=>{
-    const codes = (v.languageCodes || []).map(c=>String(c).toLowerCase().replace('_','-'));
-    return codes.some(c=>c === locale || c.startsWith(prefix + '-') || c === prefix);
-  });
-}
-
-async function loadGoogleVoices(force){
-  const key = getApiKey();
-  if(!key){
-    googleVoicesCache = null;
-    googleVoicesError = 'Google voices need an optional API key. This device’s voices work without one.';
-    return;
-  }
-  if(!force && Array.isArray(googleVoicesCache) && googleVoicesCache.length) return;
-  if(!force && Array.isArray(googleVoicesCache) && !googleVoicesCache.length && googleVoicesError) return;
-  try{
-    const res = await fetch('https://texttospeech.googleapis.com/v1/voices?key=' + encodeURIComponent(key));
-    const data = await res.json();
-    if(!res.ok){
-      googleVoicesCache = [];
-      const raw = (data && data.error && data.error.message) ? data.error.message : ('HTTP ' + res.status);
-      googleVoicesError = explainGoogleApiError(raw, res.status);
-      return;
-    }
-    googleVoicesCache = data.voices || [];
-    googleVoicesError = googleVoicesCache.length ? '' : 'Google returned no voices.';
-  }catch(err){
-    googleVoicesCache = [];
-    googleVoicesError = 'Could not reach Google Text-to-Speech. Check your internet connection.';
-  }
-}
-
 function refreshVoiceOptions(){
   const code = voiceLangSel.value;
-  const engine = getTtsEngine();
   const systemVoices = voicesForLangSystem(code);
-  const googleVoices = voicesForLangGoogle(code);
   const saved = getVoiceMap()[code] || '';
   voiceSel.innerHTML = '';
 
   const auto = document.createElement('option');
   auto.value = '';
-  if(engine === 'google'){
-    if(googleVoices.length) auto.textContent = 'Auto (best Google voice)';
-    else if(!getApiKey()) auto.textContent = 'No Google voices — add an optional API key';
-    else if(googleVoicesError) auto.textContent = 'No voices — see message below';
-    else if(!Array.isArray(googleVoicesCache)) auto.textContent = 'Loading Google voices…';
-    else auto.textContent = 'No Google voices for this language';
-  } else if(langPrefix(code) === 'vi'){
+  if(langPrefix(code) === 'vi'){
     auto.textContent = 'Auto (Hoài My)';
+  } else if(systemVoices.length || availableVoices().length){
+    auto.textContent = 'Auto (best device voice)';
   } else {
-    if(systemVoices.length || availableVoices().length) auto.textContent = 'Auto (best device voice)';
-    else auto.textContent = 'No device voices found yet — open Samsung TTS settings and retry';
+    auto.textContent = 'No device voices found yet — open Samsung TTS settings and retry';
   }
   voiceSel.appendChild(auto);
 
-  if(engine === 'google'){
-    if(googleVoices.length){
-      const group = document.createElement('optgroup');
-      group.label = 'Google Cloud';
-      googleVoices
-        .slice()
-        .sort((a,b)=>String(a.name).localeCompare(String(b.name)))
-        .forEach(v=>{
-          const o = document.createElement('option');
-          o.value = 'gcloud:' + v.name;
-          const lang = (v.languageCodes && v.languageCodes[0]) || '';
-          const gender = v.ssmlGender && v.ssmlGender !== 'SSML_VOICE_GENDER_UNSPECIFIED' ? ' · ' + v.ssmlGender.toLowerCase() : '';
-          o.textContent = v.name + (lang ? ' · ' + lang : '') + gender;
-          group.appendChild(o);
-        });
-      voiceSel.appendChild(group);
-    }
-  } else {
-    if(langPrefix(code) === 'vi'){
-      const group = document.createElement('optgroup');
-      group.label = 'Vietnamese neural voices';
-      [
-        ['edge:vi-VN-HoaiMyNeural', 'Hoài My (Nữ)'],
-        ['edge:vi-VN-NamMinhNeural', 'Nam Minh (Nam)'],
-      ].forEach(([value, label])=>{
-        const o = document.createElement('option');
-        o.value = value;
-        o.textContent = label;
-        group.appendChild(o);
-      });
-      voiceSel.appendChild(group);
-    }
-    const list = systemVoices.length ? systemVoices : availableVoices();
-    if(list.length){
-      const group = document.createElement('optgroup');
-      group.label = systemVoices.length ? systemTtsLabel() : (systemTtsLabel() + ' — other installed voices');
-      list.forEach(v=>{
-        const o = document.createElement('option');
-        o.value = 'system:' + v.voiceURI;
-        o.textContent = v.name + (v.lang ? ' · ' + v.lang : '');
-        group.appendChild(o);
-      });
-      voiceSel.appendChild(group);
-    }
+  if(langPrefix(code) === 'vi'){
+    const group = document.createElement('optgroup');
+    group.label = 'Vietnamese neural voices';
+    [
+      ['edge:vi-VN-HoaiMyNeural', 'Hoài My (Nữ)'],
+      ['edge:vi-VN-NamMinhNeural', 'Nam Minh (Nam)'],
+    ].forEach(([value, label])=>{
+      const o = document.createElement('option');
+      o.value = value;
+      o.textContent = label;
+      group.appendChild(o);
+    });
+    voiceSel.appendChild(group);
+  }
+  const list = systemVoices.length ? systemVoices : availableVoices();
+  if(list.length){
+    const group = document.createElement('optgroup');
+    group.label = systemVoices.length ? systemTtsLabel() : (systemTtsLabel() + ' — other installed voices');
+    list.forEach(v=>{
+      const o = document.createElement('option');
+      o.value = 'system:' + v.voiceURI;
+      o.textContent = v.name + (v.lang ? ' · ' + v.lang : '');
+      group.appendChild(o);
+    });
+    voiceSel.appendChild(group);
   }
 
-  const enginePrefixed = engine === 'google' ? 'gcloud:' : 'system:';
   if(saved.startsWith('edge:') && [...voiceSel.options].some(o=>o.value===saved)){
     voiceSel.value = saved;
-  } else if(saved.startsWith(enginePrefixed) && [...voiceSel.options].some(o=>o.value===saved)){
+  } else if(saved.startsWith('system:') && [...voiceSel.options].some(o=>o.value===saved)){
     voiceSel.value = saved;
-  } else if(saved && !saved.includes(':') && engine === 'system' && [...voiceSel.options].some(o=>o.value===('system:'+saved))){
+  } else if(saved && !saved.includes(':') && [...voiceSel.options].some(o=>o.value===('system:'+saved))){
     voiceSel.value = 'system:' + saved;
   } else {
     voiceSel.value = '';
@@ -1078,9 +865,9 @@ function refreshVoiceOptions(){
   const sysLangs = [...new Set(sysAll.map(v=>(v.lang||'').split(/[-_]/)[0].toLowerCase()).filter(Boolean))];
   const voiceLangName = LANGUAGES.find(x=>x.code===code)?.name || code;
   const voiceLangPrefix = langPrefix(code);
-  if(engine === 'system' && langPrefix(code) === 'vi'){
+  if(langPrefix(code) === 'vi'){
     voiceHelp.textContent = 'Vietnamese playback uses Hoài My by default, or Nam Minh if you choose that voice. These are the same neural voices as the audiobook. Pick a device voice only if you want this phone or PC to speak Vietnamese instead.';
-  } else if(engine === 'system'){
+  } else {
     const where = isSamsungDevice()
       ? 'Install or enable languages in Samsung Settings → Speakers and audio → Text-to-speech (or Speech services).'
       : (isAndroid()
@@ -1096,16 +883,6 @@ function refreshVoiceOptions(){
     } else {
       voiceHelp.textContent = 'Using ' + systemTtsLabel() + ' (usually free/offline). Languages exposed to this browser: ' + (sysLangs.join(', ') || 'none yet') + '. ' + where;
     }
-  } else if(googleVoicesError){
-    voiceHelp.textContent = googleVoicesError + ' If the key is restricted, allow Cloud Translation API and Cloud Text-to-Speech API. Or switch Speech engine to ' + systemTtsLabel() + '.';
-  } else if(getApiKey() && Array.isArray(googleVoicesCache) && googleVoicesCache.length){
-    voiceHelp.textContent = 'Using Google Cloud Text-to-Speech (' + googleVoicesCache.length + ' voices). Billed to your Google Cloud account.';
-  } else if(!getApiKey()){
-    voiceHelp.textContent = 'Google Cloud voices need an optional API key. Switch Speech engine to ' + systemTtsLabel() + ' to play audio without a key.';
-  } else if(googleVoicesCache && !googleVoicesCache.length && !googleVoicesError){
-    voiceHelp.textContent = 'No Google voices returned. Check Cloud Text-to-Speech is enabled, or switch to ' + systemTtsLabel() + '.';
-  } else {
-    voiceHelp.textContent = 'Loading Google Cloud voices…';
   }
 }
 
@@ -1144,12 +921,11 @@ async function reloadDeviceVoicesAsync(force){
 
 function updateReloadVoicesBtnLabel(){
   if(!reloadVoicesBtn) return;
-  reloadVoicesBtn.textContent = getTtsEngine() === 'system' ? 'Reload device voices' : 'Reload Google voices';
+  reloadVoicesBtn.textContent = 'Reload device voices';
 }
 
 async function refreshVoiceOptionsAsync(forceReload){
-  if(getTtsEngine() === 'google') await loadGoogleVoices(!!forceReload);
-  else await reloadDeviceVoicesAsync(!!forceReload);
+  await reloadDeviceVoicesAsync(!!forceReload);
   updateReloadVoicesBtnLabel();
   refreshVoiceOptions();
 }
@@ -1160,7 +936,6 @@ function syncVoiceSettingsUI(){
   const rate = getSpeechRate();
   speechRateEl.value = String(rate);
   speechRateValue.textContent = rate.toFixed(1) + '×';
-  ttsEngineSel.value = getTtsEngine();
   audioSourceSel.value = getAudioSource();
   if(speechInputSel) speechInputSel.value = getSpeechInputMode();
   if(contextPauseSel) contextPauseSel.value = String(getContextPauseMs());
@@ -1249,9 +1024,6 @@ if(speechInputSel){
     const wanted = speechInputSel.value;
     setSpeechInputMode(wanted);
     speechInputSel.value = getSpeechInputMode();
-    if(wanted === 'google' && speechInputSel.value !== 'google'){
-      addErrorLine('Google speech input needs an optional API key. Using the free speech path instead.');
-    }
     if(isListening) restartRecognition();
   });
 }
@@ -1290,38 +1062,10 @@ speechRateEl.addEventListener('input', ()=>{
   setSpeechRate(rate);
 });
 
-ttsEngineSel.addEventListener('change', ()=>{
-  const wantedEngine = ttsEngineSel.value;
-  setTtsEngine(wantedEngine);
-  ttsEngineSel.value = getTtsEngine();
-  if(wantedEngine === 'google' && ttsEngineSel.value !== 'google'){
-    addErrorLine('Google voices need an optional API key. Using this device’s voices instead.');
-  }
-  stopSpeech();
-  updateReloadVoicesBtnLabel();
-  refreshVoiceOptionsAsync(true);
-});
-
 voiceLangSel.addEventListener('change', ()=>refreshVoiceOptionsAsync(false));
 voiceSel.addEventListener('change', ()=>{
   setVoiceForLang(voiceLangSel.value, voiceSel.value);
 });
-
-/* ---------- Usage tracking (estimate) ---------- */
-function monthKey(){
-  const d = new Date();
-  return 'gt_usage_' + d.getFullYear() + '-' + (d.getMonth()+1);
-}
-function addUsage(chars){
-  const k = monthKey();
-  const val = parseInt(localStorage.getItem(k) || '0', 10) + chars;
-  localStorage.setItem(k, val);
-  updateUsageDisplay();
-}
-function updateUsageDisplay(){
-  const val = parseInt(localStorage.getItem(monthKey()) || '0', 10);
-  usageCountEl.textContent = val.toLocaleString();
-}
 
 /* ---------- Transcript rendering ---------- */
 function restoreEmptyState(){
@@ -1821,22 +1565,6 @@ async function translateWithMyMemory(text, source, target){
   return out.join(' ');
 }
 
-async function translateWithGoogle(text, source, target){
-  const key = getApiKey();
-  if(!key) throw new Error('No Google API key');
-  const res = await fetch('https://translation.googleapis.com/language/translate/v2?key=' + encodeURIComponent(key), {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ q:text, source, target, format:'text' })
-  });
-  const data = await res.json();
-  if(!res.ok){
-    const msg = (data && data.error && data.error.message) ? data.error.message : ('Request failed (' + res.status + ')');
-    throw new Error(explainGoogleApiError(msg, res.status));
-  }
-  return decodeHtml(data.data.translations[0].translatedText);
-}
-
 async function translateFreeText(text){
   const sentences = splitTranslationSentences(text);
   if(sentences.length > 1){
@@ -1872,10 +1600,6 @@ async function translateFreeText(text){
     if(usableTranslation(translated)) return translated;
   }
   catch(err){ errors.push(err && err.message ? err.message : 'MyMemory failed'); }
-  if(getApiKey()){
-    try{ return await translateWithGoogle(text, source, target); }
-    catch(err){ errors.push(err && err.message ? err.message : 'Google translation failed'); }
-  }
   throw new Error(errors.filter(Boolean).join(' · ') || 'Translation failed');
 }
 
@@ -1893,7 +1617,6 @@ async function translateTextForTurn(turn, text){
     const translated = await translateFreeText(text);
     pending.remove();
     addTranslatedLine(turn, translated, localeFor(targetSel.value));
-    addUsage(text.length);
     speak(translated, localeFor(targetSel.value));
     if(!isListening) updateIdleStatus();
   }catch(err){
@@ -1907,27 +1630,9 @@ async function translateTextForTurn(turn, text){
 /* ---------- Text to speech ---------- */
 function resolveVoiceChoice(locale){
   const code = langPrefix(locale);
-  const engine = getTtsEngine();
   const saved = getVoiceMap()[code] || '';
-  const googleVoices = voicesForLangGoogle(code);
   const systemVoices = voicesForLangSystem(code);
 
-  if(engine === 'google'){
-    if(saved.startsWith('gcloud:')){
-      const name = saved.slice('gcloud:'.length);
-      const v = googleVoices.find(x=>x.name === name);
-      if(v) return { kind:'gcloud', voice:v };
-    }
-    if(googleVoices.length){
-      const preferred = googleVoices.find(v=>/Neural2|Wavenet|Studio/i.test(v.name))
-        || googleVoices.find(v=>/Standard/i.test(v.name))
-        || googleVoices[0];
-      return { kind:'gcloud', voice:preferred };
-    }
-    return null;
-  }
-
-  // Windows / system engine
   if(saved.startsWith('system:')){
     const uri = saved.slice('system:'.length);
     const v = availableVoices().find(x=>x.voiceURI === uri);
@@ -1945,40 +1650,6 @@ function resolveVoiceChoice(locale){
     return { kind:'system', voice:match };
   }
   return null;
-}
-
-async function speakGoogle(text, locale, voice){
-  const key = getApiKey();
-  if(!key) throw new Error(apiKeyRequiredError('Google Cloud Text-to-Speech'));
-  const languageCode = (voice.languageCodes && voice.languageCodes[0]) || locale;
-  const res = await fetch('https://texttospeech.googleapis.com/v1/text:synthesize?key=' + encodeURIComponent(key), {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({
-      input:{ text },
-      voice:{ languageCode, name: voice.name },
-      audioConfig:{ audioEncoding:'MP3', speakingRate: getSpeechRate() }
-    })
-  });
-  const data = await res.json();
-  if(!res.ok){
-    const msg = (data && data.error && data.error.message) ? data.error.message : ('HTTP ' + res.status);
-    throw new Error(msg);
-  }
-  if(!data.audioContent) throw new Error('No audio returned');
-  stopSpeech();
-  const gen = ttsGeneration;
-  ttsAudio = new Audio('data:audio/mp3;base64,' + data.audioContent);
-  ttsAudio.onended = ()=>{ if(gen === ttsGeneration) finishTtsPlayback(); };
-  ttsAudio.onerror = ()=>{ if(gen === ttsGeneration) finishTtsPlayback(); };
-  await applyOutputDevice(ttsAudio);
-  beginTtsPlayback(text, gen);
-  try{
-    await ttsAudio.play();
-  }catch(err){
-    if(gen === ttsGeneration) finishTtsPlayback();
-    throw err;
-  }
 }
 
 function edgeVietnameseVoice(){
@@ -2081,11 +1752,7 @@ async function speak(text, locale, force){
     return;
   }
   stopSpeech();
-  const engine = getTtsEngine();
-  if(engine === 'google' && !Array.isArray(googleVoicesCache) && getApiKey()){
-    await loadGoogleVoices(false);
-  }
-  if(langPrefix(locale) === 'vi' && engine !== 'google' && !wantsDeviceVietnameseVoice()){
+  if(langPrefix(locale) === 'vi' && !wantsDeviceVietnameseVoice()){
     try{
       await speakEdgeVietnamese(text, edgeVietnameseVoice());
       return;
@@ -2095,10 +1762,6 @@ async function speak(text, locale, force){
   }
   const choice = resolveVoiceChoice(locale);
   if(!choice){
-    if(engine === 'google'){
-      addErrorLine('No Google voice for this language. Check the optional API key, or switch Speech engine to ' + systemTtsLabel() + '.');
-      return;
-    }
     if(supportsSystemTts()){
       speakSystem(text, locale, null);
       return;
@@ -2107,11 +1770,7 @@ async function speak(text, locale, force){
     return;
   }
   try{
-    if(choice.kind === 'gcloud'){
-      await speakGoogle(text, locale, choice.voice);
-    } else {
-      speakSystem(text, locale, choice.voice);
-    }
+    speakSystem(text, locale, choice.voice);
   }catch(err){
     addErrorLine('Text-to-speech error: ' + (err && err.message ? err.message : 'playback failed'));
   }
@@ -2132,7 +1791,6 @@ let captureRecorder = null;
 let captureChunkBusy = false;
 let captureChunkTimer = null;
 let captureChunkMs = 3000;
-const STT_CHUNK_MS = 2500; // Shorter slices so source text appears sooner while speaking
 const MAX_PENDING_CHARS = 1200;
 const MAX_PENDING_MS = 60000;
 const VAD_RMS_THRESHOLD = 7;
@@ -2463,42 +2121,6 @@ function buildRecognition(){
 function stopBrowserRecognition(){
   if(recRestartTimer){ clearTimeout(recRestartTimer); recRestartTimer = null; }
   if(recognition){ try{ recognition.stop(); }catch(e){} recognition = null; }
-}
-
-function blobToBase64(blob){
-  return new Promise((resolve, reject)=>{
-    const reader = new FileReader();
-    reader.onloadend = ()=>{
-      const result = String(reader.result || '');
-      const base64 = result.includes(',') ? result.split(',')[1] : result;
-      resolve(base64);
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-}
-
-function speechRecognitionConfig(){
-  const config = {
-    encoding:'WEBM_OPUS',
-    languageCode: localeFor(sourceSel.value),
-    enableAutomaticPunctuation:true,
-    model:'default'
-  };
-  // Tab/screen share audio is stereo WebM; mic is usually mono. Match the header or Google rejects the clip.
-  if(getAudioSource() === 'tab') config.audioChannelCount = 2;
-  return config;
-}
-
-async function recognizeCloudAudioRequest(content, config){
-  const key = getApiKey();
-  const res = await fetch('https://speech.googleapis.com/v1/speech:recognize?key=' + encodeURIComponent(key), {
-    method:'POST',
-    headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ config, audio:{ content } })
-  });
-  const data = await res.json();
-  return { res, data };
 }
 
 const WHISPER_LANG = {
@@ -2859,50 +2481,6 @@ async function rotateUtteranceRecording(overlapMs){
   return stopUtteranceRecorder(previous, previousChunks, mime);
 }
 
-function shouldUseGoogleSpeech(){
-  return getSpeechInputMode() === 'google' && !!getApiKey();
-}
-
-async function recognizeCapturedAudio(blob){
-  if(shouldUseGoogleSpeech()) return recognizeCloudAudio(blob);
-  try{
-    return await recognizeLocalAudio(blob);
-  }catch(err){
-    if(getApiKey()) return recognizeCloudAudio(blob);
-    throw err;
-  }
-}
-
-async function recognizeCloudAudio(blob){
-  const key = getApiKey();
-  if(!key) throw new Error(apiKeyRequiredError('Google Speech-to-Text'));
-  const content = await blobToBase64(blob);
-  if(!content || content.length < 64) return '';
-  let config = speechRecognitionConfig();
-  let { res, data } = await recognizeCloudAudioRequest(content, config);
-  if(!res.ok){
-    let msg = (data && data.error && data.error.message) ? data.error.message : ('HTTP ' + res.status);
-    if(/audio_channel_count/i.test(msg)){
-      const alt = config.audioChannelCount === 2 ? 1 : 2;
-      config = { ...config, audioChannelCount: alt };
-      ({ res, data } = await recognizeCloudAudioRequest(content, config));
-      if(res.ok){
-        msg = '';
-      } else {
-        msg = (data && data.error && data.error.message) ? data.error.message : msg;
-      }
-    }
-    if(!res.ok){
-      if(/too long|longer than 1 min/i.test(msg)){
-        throw new Error('Speech clip too long for Google. Try refreshing the page or shortening the pause setting.');
-      }
-      throw new Error(msg);
-    }
-  }
-  const alts = (((data.results || [])[0] || {}).alternatives || [])[0];
-  return alts && alts.transcript ? String(alts.transcript).trim() : '';
-}
-
 function stopCapturePipeline(){
   continuousRecordGen++;
   releaseSilenceMonitor();
@@ -2922,26 +2500,6 @@ function stopCapturePipeline(){
   }
   captureChunkBusy = false;
   usingCloudMic = false;
-}
-
-async function processRecordedChunk(blob){
-  if(!isListening || !blob || blob.size < 800 || captureChunkBusy) return;
-  captureChunkBusy = true;
-  if(pendingSpeech) updatePendingSourceDisplay(pendingSpeech);
-  try{
-    const text = await recognizeCapturedAudio(blob);
-    if(text){
-      queueSpeechForTranslate(text);
-    } else if(pendingSpeech){
-      updatePendingSourceDisplay(pendingSpeech);
-    }
-  }catch(err){
-    if(pendingSpeech) updatePendingSourceDisplay(pendingSpeech);
-    const raw = err && err.message ? err.message : 'failed';
-    addErrorLine('Speech recognition error: ' + raw);
-  } finally {
-    captureChunkBusy = false;
-  }
 }
 
 async function openMicStream(){
@@ -2969,36 +2527,6 @@ function pickRecorderMime(){
     }catch(e){}
   }
   return '';
-}
-
-function recordFixedChunk(mime, ms){
-  return new Promise((resolve, reject)=>{
-    if(!captureStream || !isListening){
-      resolve(null);
-      return;
-    }
-    let rec;
-    try{
-      rec = mime
-        ? new MediaRecorder(captureStream, { mimeType: mime, audioBitsPerSecond: 128000 })
-        : new MediaRecorder(captureStream);
-    }catch(err){
-      reject(err);
-      return;
-    }
-    rec.ondataavailable = (event)=>{ resolve(event.data || null); };
-    rec.onerror = ()=>{ resolve(null); };
-    try{
-      rec.start();
-      setTimeout(()=>{
-        if(rec.state === 'recording'){
-          try{ rec.stop(); }catch(e){ resolve(null); }
-        }
-      }, ms);
-    }catch(err){
-      reject(err);
-    }
-  });
 }
 
 async function startLocalUtteranceListening(stream, statusText){
@@ -3138,54 +2666,7 @@ async function startLocalUtteranceListening(stream, statusText){
 }
 
 async function startContinuousCloudListening(stream, statusText){
-  if(!shouldUseGoogleSpeech()){
-    await startLocalUtteranceListening(stream, statusText);
-    return;
-  }
-  if(typeof MediaRecorder === 'undefined'){
-    statusEl.textContent = 'This browser cannot record the microphone for speech recognition.';
-    stopListening();
-    return;
-  }
-  const mime = pickRecorderMime();
-  captureStream = stream;
-  attachSilenceMonitor(stream);
-  usingCloudMic = true;
-  isListening = true;
-  micWrap.classList.add('listening');
-  statusEl.textContent = statusText;
-  lastVoiceActivityAt = Date.now();
-  captureStream.getAudioTracks().forEach(t=>{
-    t.addEventListener('ended', onCaptureTrackEnded);
-  });
-
-  const gen = ++continuousRecordGen;
-  let pausedForTts = false;
-  while(isListening && gen === continuousRecordGen){
-    while(isTtsPlaying() && isListening && gen === continuousRecordGen){
-      pausedForTts = true;
-      setInterim('Translation playing — mic paused so speakers are not re-transcribed');
-      await sleep(120);
-    }
-    if(pausedForTts){
-      pausedForTts = false;
-      setInterim('');
-      if(getAudioSource() !== 'tab'){
-        await resumeMicAfterPlayback();
-      }
-    }
-    if(!isListening || gen !== continuousRecordGen) break;
-    let blob = null;
-    try{
-      blob = await recordFixedChunk(mime, STT_CHUNK_MS);
-    }catch(err){
-      addErrorLine('Microphone recording failed: ' + (err && err.message ? err.message : 'unsupported format'));
-      stopListening();
-      break;
-    }
-    if(!isListening || gen !== continuousRecordGen) break;
-    if(blob) await processRecordedChunk(blob);
-  }
+  await startLocalUtteranceListening(stream, statusText);
 }
 
 async function startTabListening(){
@@ -3206,9 +2687,7 @@ async function startTabListening(){
     statusEl.textContent = 'Tab audio capture needs Chrome or Edge.';
     return;
   }
-  statusEl.textContent = shouldUseGoogleSpeech()
-    ? 'Choose a Chrome tab (or screen) and turn on “Share tab audio”…'
-    : 'Choose a Chrome tab (or screen) and turn on “Share tab audio”. First run downloads a free speech model…';
+  statusEl.textContent = 'Choose a Chrome tab (or screen) and turn on “Share tab audio”. First run downloads a free speech model…';
   try{
     captureStream = await navigator.mediaDevices.getDisplayMedia({
       video:true,
@@ -3240,33 +2719,17 @@ async function startTabListening(){
   }
   const audioOnly = new MediaStream(captureStream.getAudioTracks());
   captureStream.getVideoTracks().forEach(t=>{ try{ t.stop(); }catch(e){} });
-  if(!shouldUseGoogleSpeech()){
-    try{
-      statusEl.textContent = 'Preparing on-device speech recognition…';
-      await loadWhisper();
-    }catch(err){
-      stopCapturePipeline();
-      audioOnly.getTracks().forEach(t=>t.stop());
-      addErrorLine('Could not load the free speech model: ' + (err && err.message ? err.message : 'download failed'));
-      updateIdleStatus();
-      return;
-    }
-  }
-  startContinuousCloudListening(audioOnly, 'Listening to shared audio… (translates after you pause)');
-}
-
-async function startMicCloudListening(){
-  if(!getApiKey()){
-    await startMicLocalListening();
+  try{
+    statusEl.textContent = 'Preparing on-device speech recognition…';
+    await loadWhisper();
+  }catch(err){
+    stopCapturePipeline();
+    audioOnly.getTracks().forEach(t=>t.stop());
+    addErrorLine('Could not load the free speech model: ' + (err && err.message ? err.message : 'download failed'));
+    updateIdleStatus();
     return;
   }
-  try{
-    const stream = await openMicStream();
-    usingCloudMic = true;
-    startContinuousCloudListening(stream, 'Listening… translates after you pause (mic pauses during translation audio)');
-  }catch(err){
-    statusEl.textContent = 'Microphone permission denied or device unavailable.';
-  }
+  startContinuousCloudListening(audioOnly, 'Listening to shared audio… (translates after you pause)');
 }
 
 async function startMicLocalListening(){
@@ -3324,8 +2787,7 @@ async function startMicBrowserListening(){
 
 async function startMicListening(){
   const mode = getSpeechInputMode();
-  if(mode === 'google') await startMicCloudListening();
-  else if(mode === 'local') await startMicLocalListening();
+  if(mode === 'local') await startMicLocalListening();
   else await startMicBrowserListening();
 }
 
@@ -3361,10 +2823,8 @@ async function restartRecognition(){
   stopListening();
   isListening = true;
   const mode = getSpeechInputMode();
-  if(wasCloud || mode === 'google' || mode === 'local'){
-    if(mode === 'google') await startMicCloudListening();
-    else await startMicLocalListening();
-  } else await startMicBrowserListening();
+  if(wasCloud || mode === 'local') await startMicLocalListening();
+  else await startMicBrowserListening();
 }
 
 micBtn.addEventListener('click', ()=>{
@@ -3391,9 +2851,6 @@ targetSel.addEventListener('change', ()=>{
 /* ---------- Init ---------- */
 applyFreeDefaultsOnce();
 applyPlatformUi();
-refreshKeyStatus();
-refreshApiCheckStatus();
-updateUsageDisplay();
 syncVoiceSettingsUI();
 updateIdleStatus();
 prepareLocalTranslationModels();
